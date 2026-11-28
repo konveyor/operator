@@ -64,6 +64,10 @@
     state: "{{ kai_common_state }}"
     template: kai/kai-db-service.yaml.j2
 
+- name: Validate LLM Proxy settings
+  include_tasks: kai-llm-proxy-validate.yml
+  when: kai_llm_proxy_enabled | bool
+
 - name: Create LLM Proxy ConfigMap
   k8s:
     state: present

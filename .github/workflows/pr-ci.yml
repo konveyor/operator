@@ -19,6 +19,9 @@ jobs:
       - name: Test agentic reconciliation and diagnostics
         run: python3 -m unittest discover -s test/agentic -v
 
+      - name: Test LLM proxy configuration
+        run: python3 -m unittest discover -s test/llmproxy -v
+
       - name: Test installed agentic RBAC
         run: |
           make helm
