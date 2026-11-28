@@ -103,7 +103,7 @@ class AnsibleTestCase(unittest.TestCase):
             "ansible_operator_meta": {"name": "tackle", "namespace": "test"},
         }
 
-    def run_tasks(self, tasks, success=True):
+    def run_tasks(self, tasks, success=True, failure_text="simulated Kubernetes API failure"):
         # Load defaults as role defaults, so CR values and set_fact can override them.
         (self.role / "tasks/__test.yml").write_text(yaml.safe_dump(tasks))
         play = [
@@ -126,5 +126,5 @@ class AnsibleTestCase(unittest.TestCase):
         )
         self.assertEqual(result.returncode == 0, success, result.stdout)
         if not success:
-            self.assertIn("simulated Kubernetes API failure", result.stdout)
+            self.assertIn(failure_text, result.stdout)
         return json.loads(self.state_file.read_text())

@@ -56,6 +56,13 @@ data:
           base_url: {{ kai_llm_baseurl }}
 {% endif %}
 {% endif %}
+{% if kai_llm_proxy_headers | length > 0 %}
+          network:
+            headers:
+{% for header_name, header_value in kai_llm_proxy_headers.items() %}
+              {{ header_name | string | to_json }}: {{ header_value | string | to_json }}
+{% endfor %}
+{% endif %}
     storage:
       backends:
         kv_default:

@@ -293,6 +293,13 @@ kai_llm_proxy_provider_type_map:
 # Computed provider type - uses map or falls back to remote::<provider_name>
 kai_llm_proxy_provider_type: "{{ kai_llm_proxy_provider_type_map[kai_llm_provider] | default('remote::' + kai_llm_provider) if kai_llm_provider else 'remote::openai' }}"
 
+# Extra HTTP headers the proxy sends on every request to the provider, as a
+# name to value mapping. Values may use the proxy's ${env.NAME} substitution.
+# Defaults to the customHeaders entry of kai_llm_model_specific_kwargs so the
+# same value works for the VSIX provider settings and the hub proxy. The
+# Authorization header is not accepted here, it comes from the kai-api-keys secret.
+kai_llm_proxy_headers: "{{ kai_llm_model_specific_kwargs.customHeaders | default({}, true) }}"
+
 # API key environment variable name - map provider to expected env var
 kai_llm_proxy_api_key_env_map:
   openai: "OPENAI_API_KEY"

@@ -421,6 +421,34 @@ The following table shows popular provider/model combinations (not exhaustive):
 | `groq` | `llama-3.1-70b-versatile`, `mixtral-8x7b-32768` |
 | `anthropic` | `claude-3-5-sonnet-20241022`, `claude-3-haiku-20240307` |
 
+When `kai_llm_proxy_enabled` is true, `kai_llm_provider` must be a lowercase provider name.
+The operator fails the reconcile with a message naming the value instead of starting a proxy
+that crash-loops, so values copied from a VSIX `provider-settings.yaml`, such as
+`ChatGoogleGenerativeAI`, are rejected.
+
+### Sending extra headers to the LLM provider
+
+Deployments that put an internal gateway in front of the LLM API can add headers to every
+request the LLM proxy makes to the provider with `kai_llm_proxy_headers`:
+
+```yaml
+spec:
+  kai_llm_proxy_enabled: true
+  kai_llm_provider: openai
+  kai_llm_baseurl: https://llm-gateway.example.com/v1
+  kai_llm_proxy_headers:
+    x-gateway-auth: ${env.GATEWAY_TOKEN}
+    x-gateway-client: konveyor
+```
+
+When `kai_llm_proxy_headers` is not set, the operator uses
+`kai_llm_model_specific_kwargs.customHeaders`, so the value from a VSIX provider settings file
+works unchanged. Every key of the `kai-api-keys` secret is available to the proxy as
+`${env.NAME}`, so a token can stay in the secret instead of the Tackle CR. Header names must be
+valid HTTP tokens and values must be single-line text.
+`Authorization` is not accepted because the proxy builds it from the `kai-api-keys` secret, and
+the `bedrock` provider does not support custom headers.
+
 ## Konveyor Storage Requirements
 
 Konveyor requires a total of 3 persistent volumes (PVs): 1 RWO and 2 RWX. When
