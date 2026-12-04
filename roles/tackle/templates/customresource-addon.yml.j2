@@ -26,6 +26,33 @@ spec:
 kind: Addon
 apiVersion: tackle.konveyor.io/v1alpha1
 metadata:
+  name: {{ analysis_dry_run_name }}
+  namespace: {{ app_namespace }}
+  labels:
+    app.kubernetes.io/name: {{ analysis_dry_run_service_name }}
+    app.kubernetes.io/component: {{ analysis_dry_run_component_name }}
+    app.kubernetes.io/part-of: {{ app_name }}
+spec:
+  task: ^({{ analysis_dry_run_name }})$
+  container:
+    name: {{ analysis_dry_run_component_name }}
+    image: {{ analysis_dry_run_fqin }}
+    imagePullPolicy: {{ image_pull_policy }}
+    env:
+    - name: DRY_RUN
+      value: "true"
+    resources:
+      limits:
+        cpu: {{ analysis_dry_run_container_limits_cpu }}
+        memory: {{ analysis_dry_run_container_limits_memory }}
+      requests:
+        cpu: {{ analysis_dry_run_container_requests_cpu }}
+        memory: {{ analysis_dry_run_container_requests_memory }}
+
+---
+kind: Addon
+apiVersion: tackle.konveyor.io/v1alpha1
+metadata:
   name: {{ language_discovery_name }}
   namespace: {{ app_namespace }}
   labels:
