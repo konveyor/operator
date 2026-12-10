@@ -148,7 +148,7 @@ metadata:
     categories: Modernization & Migration
     certified: "false"
     containerImage: quay.io/konveyor/tackle2-operator:latest
-    createdAt: "2026-11-05T20:28:01Z"
+    createdAt: "2026-12-10T15:26:08Z"
     description: Konveyor is an open-source application modernization platform that
       helps organizations safely and predictably modernize applications to Kubernetes
       at scale.
@@ -257,6 +257,11 @@ spec:
       displayName: Schema
       kind: Schema
       name: schemas.tackle.konveyor.io
+      version: v1alpha1
+    - description: Service Account
+      displayName: Service Account
+      kind: ServiceAccount
+      name: serviceaccounts.tackle.konveyor.io
       version: v1alpha1
     - description: Tackle
       displayName: Tackle
@@ -770,6 +775,7 @@ spec:
           - idpclients
           - identityproviders
           - ldapproviders
+          - serviceaccounts
           verbs:
           - create
           - delete
