@@ -1,0 +1,28 @@
+---
+# The proxy refuses to start on settings it cannot resolve and the only trace is
+# in the pod logs, so check them here and fail the reconcile with a message
+# that names the offending value.
+- name: Check the LLM provider name
+  assert:
+    that:
+      - (kai_llm_provider | default('', true) | string) == '' or (kai_llm_provider | string) is match('^[a-z0-9][a-z0-9_-]*$')
+    fail_msg: >-
+      kai_llm_provider is set to '{{ kai_llm_provider }}' which does not map to an LLM proxy
+      provider. Use one of {{ kai_llm_proxy_provider_type_map.keys() | sort | join(', ') }}, or the
+      lowercase name of another llama-stack remote provider such as ollama or vllm. Class names
+      from a VSIX provider-settings.yaml, for example ChatGoogleGenerativeAI, are not accepted.
+
+- name: Check the LLM proxy header settings
+  assert:
+    that:
+      - kai_llm_proxy_headers is mapping
+      - kai_llm_proxy_headers.keys() | reject('match', "^[!#$%&'*+.^_`|~0-9A-Za-z-]+\\Z") | list | length == 0
+      - kai_llm_proxy_headers.keys() | map('lower') | select('equalto', 'authorization') | list | length == 0
+      - kai_llm_proxy_headers.values() | reject('string') | reject('number') | reject('boolean') | list | length == 0
+      - kai_llm_proxy_headers.values() | map('string') | select('search', '[\r\n]') | list | length == 0
+      - kai_llm_proxy_provider_type != 'remote::bedrock' or kai_llm_proxy_headers | length == 0
+    fail_msg: >-
+      kai_llm_proxy_headers (or kai_llm_model_specific_kwargs.customHeaders) must be a mapping of
+      valid HTTP header names to single-line text values. The Authorization header is not accepted
+      because the proxy builds it from the kai-api-keys secret, and the bedrock provider does not
+      send custom headers.
