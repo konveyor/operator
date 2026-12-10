@@ -16,7 +16,7 @@
   assert:
     that:
       - kai_llm_proxy_headers is mapping
-      - kai_llm_proxy_headers.keys() | reject('match', "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$") | list | length == 0
+      - kai_llm_proxy_headers.keys() | reject('match', "^[!#$%&'*+.^_`|~0-9A-Za-z-]+\\Z") | list | length == 0
       - kai_llm_proxy_headers.keys() | map('lower') | select('equalto', 'authorization') | list | length == 0
       - kai_llm_proxy_headers.values() | reject('string') | reject('number') | reject('boolean') | list | length == 0
       - kai_llm_proxy_headers.values() | map('string') | select('search', '[\r\n]') | list | length == 0

@@ -127,6 +127,7 @@ class ProxyConfigTest(AnsibleTestCase):
             {"bad name": "x"},
             {"bad:name": "x"},
             {"": "x"},
+            {"x-gateway\n": "x"},
             {"x-multi": "line one\nline two"},
             {"x-return": "a\rb"},
             {"x-nested": {"a": "b"}},
