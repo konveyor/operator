@@ -16,20 +16,20 @@ data:
     - inference
     providers:
       inference:
-      - provider_id: {{ kai_llm_proxy_provider_id }}
-        provider_type: {{ kai_llm_proxy_provider_type }}
+      - provider_id: "{{ kai_llm_proxy_provider_id }}"
+        provider_type: "{{ kai_llm_proxy_provider_type }}"
         config:
           # All config values use environment variable substitution
           # The deployment injects these from the kai-api-keys secret
 {% if kai_llm_proxy_provider_type == 'remote::openai' %}
           api_key: ${env.OPENAI_API_KEY}
 {% if kai_llm_baseurl %}
-          base_url: {{ kai_llm_baseurl }}
+          base_url: "{{ kai_llm_baseurl }}"
 {% endif %}
 {% elif kai_llm_proxy_provider_type == 'remote::azure-openai' %}
           api_key: ${env.AZURE_OPENAI_API_KEY}
 {% if kai_llm_baseurl %}
-          base_url: {{ kai_llm_baseurl }}
+          base_url: "{{ kai_llm_baseurl }}"
 {% else %}
           base_url: ${env.AZURE_OPENAI_ENDPOINT}
 {% endif %}
@@ -37,12 +37,12 @@ data:
 {% elif kai_llm_proxy_provider_type == 'remote::gemini' %}
           api_key: ${env.GOOGLE_API_KEY}
 {% if kai_llm_baseurl %}
-          base_url: {{ kai_llm_baseurl }}
+          base_url: "{{ kai_llm_baseurl }}"
 {% endif %}
 {% elif kai_llm_proxy_provider_type == 'remote::anthropic' %}
           api_key: ${env.ANTHROPIC_API_KEY}
 {% if kai_llm_baseurl %}
-          base_url: {{ kai_llm_baseurl }}
+          base_url: "{{ kai_llm_baseurl }}"
 {% endif %}
 {% elif kai_llm_proxy_provider_type == 'remote::bedrock' %}
           aws_access_key_id: ${env.AWS_ACCESS_KEY_ID}
@@ -53,7 +53,7 @@ data:
           # Generic provider - expects API_KEY and optionally BASE_URL in the secret
           api_key: ${env.API_KEY}
 {% if kai_llm_baseurl %}
-          base_url: {{ kai_llm_baseurl }}
+          base_url: "{{ kai_llm_baseurl }}"
 {% endif %}
 {% endif %}
     storage:
@@ -62,7 +62,7 @@ data:
           type: kv_postgres
           user: kai
           password: ${env.POSTGRESQL_PASSWORD}
-          host: {{ kai_database_address }}
+          host: "{{ kai_database_address }}"
           port: 5432
           db: kai
           table_prefix: llm_proxy_kv_
@@ -70,7 +70,7 @@ data:
           type: sql_postgres
           user: kai
           password: ${env.POSTGRESQL_PASSWORD}
-          host: {{ kai_database_address }}
+          host: "{{ kai_database_address }}"
           port: 5432
           db: kai
           table_prefix: llm_proxy_
@@ -89,10 +89,10 @@ data:
     registered_resources:
 {% if kai_llm_proxy_model_id %}
       models:
-      - model_id: {{ kai_llm_proxy_provider_id }}/{{ kai_llm_proxy_model_id }}
-        provider_id: {{ kai_llm_proxy_provider_id }}
+      - model_id: "{{ kai_llm_proxy_provider_id }}/{{ kai_llm_proxy_model_id }}"
+        provider_id: "{{ kai_llm_proxy_provider_id }}"
         model_type: llm
-        provider_model_id: {{ kai_llm_proxy_model_id }}
+        provider_model_id: "{{ kai_llm_proxy_model_id }}"
 {% else %}
       models: []
 {% endif %}
