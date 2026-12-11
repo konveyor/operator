@@ -1,4 +1,24 @@
 ---
+# SECURITY: last line of defence for the namespace-retargeting path. Every k8s
+# task in this role -- including the state: absent deletions in the Pathfinder
+# and Kai cleanup blocks -- targets namespace: {{ app_namespace }}. The CRD
+# schema and watches.yaml vars: should both have prevented a CR from setting it,
+# so reaching this assert means one of those controls is missing or stale.
+# ansible_operator_meta is written by ansible-operator *after* the CR spec is
+# merged into the parameter set, so unlike app_namespace it cannot be spoofed
+# from the CR. Skipped when running the role outside the operator (molecule,
+# test/agentic), where ansible_operator_meta is not defined.
+- name: "Assert the role is confined to the namespace of the reconciled CR"
+  ansible.builtin.assert:
+    that:
+      - app_namespace == ansible_operator_meta.namespace
+    fail_msg: >-
+      Refusing to reconcile: app_namespace ({{ app_namespace }}) does not match
+      the namespace of the Tackle CR ({{ ansible_operator_meta.namespace }}).
+      app_namespace is operator configuration and must not be set on the CR.
+    quiet: true
+  when: ansible_operator_meta is defined
+
 - name: Gather available apis
   kubernetes.core.k8s_cluster_info:
   register: cluster_info
