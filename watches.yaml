@@ -4,4 +4,59 @@
   group: tackle.konveyor.io
   kind: Tackle
   role: tackle
+
+  # SECURITY -- do not remove either setting below without reading this comment.
+  #
+  # ansible-operator hands every key of the CR spec to the role as an Ansible
+  # extra-var (makeParameters() in ansible-operator-plugins). Extra-vars are the
+  # highest-precedence source in Ansible: they outrank roles/tackle/defaults/,
+  # a roles/tackle/vars/ file, and set_fact. There is therefore NO way to protect
+  # a variable from the CR spec by moving it between those files -- the only
+  # supported mechanisms are the CRD schema (see
+  # helm/templates/crds/tackle.konveyor.io_tackles.yaml) and the two keys here.
+
+  # markUnsafe wraps spec string values as AnsibleUnsafe so that Jinja embedded
+  # in them is never evaluated. It defaults to false. Without it, a CR author
+  # who can set any variable the role renders -- app_name, for example, which is
+  # interpolated into nearly every template -- achieves arbitrary code execution
+  # inside the operator pod with a value such as "{{ lookup('pipe', '...') }}".
+  markUnsafe: true
+
+  # vars are merged into the parameter set *after* the spec, so they are the one
+  # place a variable can be made non-overridable from the CR. Everything that
+  # selects a namespace, an object name, or a container image belongs here.
+  # roles/tackle/defaults/main.yml keeps its own definitions of these so the
+  # role still runs standalone (molecule, test/agentic). The defaults are dead
+  # weight under the operator because the pins below win;
+  # test/security/test_spec_injection.py fails if a new image variable is added
+  # to defaults/main.yml without also being pinned here.
+  vars:
+    app_name: "{{ lookup('env', 'APP_NAME') or 'tackle' }}"
+    # Derived from the reconciled CR rather than from WATCH_NAMESPACE.
+    # ansible_operator_meta is set after the spec merge, so this is unspoofable,
+    # and it resolves correctly per-CR under MultiNamespace, where
+    # WATCH_NAMESPACE is a comma-separated list that was never a valid value for
+    # the namespace: argument of a k8s task.
+    app_namespace: "{{ ansible_operator_meta.namespace }}"
+    hub_image_fqin: "{{ lookup('env', 'RELATED_IMAGE_TACKLE_HUB') }}"
+    ui_image_fqin: "{{ lookup('env', 'RELATED_IMAGE_TACKLE_UI') }}"
+    analyzer_fqin: "{{ lookup('env', 'RELATED_IMAGE_ADDON_ANALYZER') }}"
+    provider_c_sharp_image_fqin: "{{ lookup('env', 'RELATED_IMAGE_PROVIDER_C_SHARP') }}"
+    provider_go_image_fqin: "{{ lookup('env', 'RELATED_IMAGE_PROVIDER_GO') }}"
+    provider_python_image_fqin: "{{ lookup('env', 'RELATED_IMAGE_PROVIDER_PYTHON') }}"
+    provider_nodejs_image_fqin: "{{ lookup('env', 'RELATED_IMAGE_PROVIDER_NODEJS') }}"
+    provider_java_image_fqin: "{{ lookup('env', 'RELATED_IMAGE_PROVIDER_JAVA') }}"
+    kantra_fqin: "{{ lookup('env', 'RELATED_IMAGE_KANTRA') }}"
+    language_discovery_fqin: "{{ lookup('env', 'RELATED_IMAGE_ADDON_DISCOVERY') }}"
+    platform_fqin: "{{ lookup('env', 'RELATED_IMAGE_ADDON_PLATFORM') }}"
+    kai_fqin: "{{ lookup('env', 'RELATED_IMAGE_KAI') }}"
+    kai_database_image_fqin: "{{ lookup('env', 'RELATED_IMAGE_TACKLE_POSTGRES') }}"
+    kai_llm_proxy_image_fqin: "{{ lookup('env', 'RELATED_IMAGE_LIGHTSPEED_STACK') | default('quay.io/lightspeed-core/lightspeed-stack:latest', true) }}"
+    agentic_fqin: "{{ lookup('env', 'RELATED_IMAGE_AGENTIC_CONTROLLER') }}"
+    agentic_agent_base_fqin: "{{ lookup('env', 'RELATED_IMAGE_AGENT_BASE') }}"
+    agentic_agent_go_fqin: "{{ lookup('env', 'RELATED_IMAGE_AGENT_GO') }}"
+    agentic_agent_java_fqin: "{{ lookup('env', 'RELATED_IMAGE_AGENT_JAVA') }}"
+    agentic_agent_csharp_fqin: "{{ lookup('env', 'RELATED_IMAGE_AGENT_CSHARP') }}"
+    agentic_agent_nodejs_fqin: "{{ lookup('env', 'RELATED_IMAGE_AGENT_NODEJS') }}"
+    agentic_skills_fqin: "{{ lookup('env', 'RELATED_IMAGE_AGENT_SKILLS') }}"
 #+kubebuilder:scaffold:watch

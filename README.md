@@ -284,6 +284,25 @@ Installing the latest version is almost identical to installing released version
 
 If operator defaults need to be altered, the Tackle CR spec can be customized to meet desired needs, see the table below for some of the most significant settings:
 
+> **Settings reserved to the operator.** `app_name`, `app_namespace` and the
+> `*_fqin` container image variables are supplied to the operator through its
+> Deployment environment (`APP_NAME`, `WATCH_NAMESPACE`, `RELATED_IMAGE_*`) and
+> are rejected by the API server if set on a Tackle CR. They select what the
+> operator deploys and where, using the operator's own credentials, so a CR
+> author must not control them. Override a container image by editing the
+> `RELATED_IMAGE_*` environment variable on the operator Deployment or the
+> Subscription instead.
+>
+> Values in the CR spec are also no longer evaluated as Jinja templates, so a
+> setting containing `{{ ... }}` is now taken literally rather than rendered
+> inside the operator pod. `kai_llm_baseurl` must be an `https://` URL.
+>
+> Cluster administrators should install this operator into a namespace that no
+> untrusted user holds `edit` or `admin` in. A tenant with `edit` in a namespace
+> the operator targets can create and patch the Tackle CR there, and OLMv0
+> extends namespace-scoped `edit`/`admin` to operator CRs cluster-wide
+> ([RHSB-2026-022](https://access.redhat.com/security/vulnerabilities/RHSB-2026-022)).
+
 Name | Default | Description
 --- | --- | ---
 feature_auth_required | true | Require authentication for UI and Hub API (true) or allow unauthenticated access (false)

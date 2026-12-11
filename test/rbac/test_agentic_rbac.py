@@ -81,6 +81,45 @@ class AgenticRBACTest(unittest.TestCase):
                         )
                     )
 
+    # The agentic-controller ServiceAccount is bound by a cluster-scoped
+    # ClusterRoleBinding and lives in the namespace the operand runs in, so
+    # anyone holding edit there can mint a token for it. Cluster-wide Secret
+    # read plus cluster-wide Role/RoleBinding write would therefore be a direct
+    # path to cluster-admin, with no custom resource involved.
+    ESCALATION_PRIMITIVES = (
+        ("", "secrets"),
+        ("", "serviceaccounts"),
+        ("rbac.authorization.k8s.io", "roles"),
+        ("rbac.authorization.k8s.io", "rolebindings"),
+    )
+
+    def test_controller_holds_no_cluster_wide_escalation_primitives(self):
+        for source, rules in self.rules("agentic-controller", cluster=True).items():
+            for group, resource in self.ESCALATION_PRIMITIVES:
+                with self.subTest(source=source, resource=resource):
+                    self.assertFalse(
+                        any(
+                            group in rule.get("apiGroups", [])
+                            and (resource in rule.get("resources", [])
+                                 or "*" in rule.get("resources", []))
+                            for rule in rules
+                        ),
+                        f"{resource} must be granted namespaced, not cluster-wide",
+                    )
+
+    def test_controller_keeps_the_primitives_namespaced(self):
+        for source, rules in self.rules("agentic-controller").items():
+            for group, resource in self.ESCALATION_PRIMITIVES:
+                with self.subTest(source=source, resource=resource):
+                    self.assertTrue(
+                        any(
+                            group in rule.get("apiGroups", [])
+                            and resource in rule.get("resources", [])
+                            for rule in rules
+                        ),
+                        f"{resource} should still be granted within the namespace",
+                    )
+
     def test_reader_can_only_scrape_metrics(self):
         reader = "agentic-controller-metrics-reader"
         for source, rules in self.rules(reader, cluster=True).items():

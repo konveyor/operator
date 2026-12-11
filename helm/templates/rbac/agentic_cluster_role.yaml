@@ -1,8 +1,20 @@
 ---
 # Synced from konveyor/agentic-controller config/rbac/role.yaml (manager-role).
 # metadata.name is renamed to avoid colliding with the operator's own
-# manager-role. Rules are otherwise verbatim; do not hand-edit -- update by
-# re-syncing from agentic-controller.
+# manager-role. Do not hand-edit -- update by re-syncing from agentic-controller.
+#
+# DELIBERATE DIVERGENCE FROM UPSTREAM (re-syncing must preserve it): the
+# secrets, serviceaccounts and roles/rolebindings rules are NOT in this
+# ClusterRole. The agentic-controller ServiceAccount is bound to this role by a
+# cluster-scoped ClusterRoleBinding while living in the namespace the operand
+# runs in, so granting those three cluster-wide turns "edit in the operand
+# namespace" into cluster-admin: mint a token for the SA (a Pod with
+# serviceAccountName: agentic-controller, or a TokenRequest), read every Secret
+# in the cluster, then bind yourself into any namespace. They have been moved to
+# agentic_role.yaml, a namespaced Role, which matches the controller's
+# documented behaviour -- Gateway.spec.credentialRef.secretName is defined as
+# "the name of the Secret in the same namespace"
+# (helm/templates/crds/konveyor.io_gateways.yaml).
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -34,27 +46,6 @@ rules:
   - delete
   - get
   - list
-  - watch
-- apiGroups:
-  - ""
-  resources:
-  - secrets
-  verbs:
-  - create
-  - delete
-  - get
-  - list
-  - watch
-- apiGroups:
-  - ""
-  resources:
-  - serviceaccounts
-  verbs:
-  - create
-  - get
-  - list
-  - patch
-  - update
   - watch
 - apiGroups:
   - agents.x-k8s.io
@@ -134,15 +125,3 @@ rules:
   - get
   - patch
   - update
-- apiGroups:
-  - rbac.authorization.k8s.io
-  resources:
-  - rolebindings
-  - roles
-  verbs:
-  - create
-  - get
-  - list
-  - patch
-  - update
-  - watch
