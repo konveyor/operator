@@ -29,13 +29,18 @@
   ansible.builtin.assert:
     that:
       - kai_llm_baseurl is match(llm_baseurl_pattern)
+      # The CRD applies the same pattern through RE2, where $ matches only at
+      # the end of the text. Python's $ also matches just before a trailing
+      # newline, so without this the role would accept a value the API server
+      # rejects.
+      - "'\n' not in (kai_llm_baseurl | string)"
     fail_msg: >-
       kai_llm_baseurl ({{ kai_llm_baseurl }}) must be an http:// or https://
       URL containing no characters that could terminate the YAML scalar it is
       rendered into.
     quiet: true
   vars:
-    llm_baseurl_pattern: '^https?://[-A-Za-z0-9._~:/?#\[\]@!$&()*+,;=%]+$'
+    llm_baseurl_pattern: '^$|^https?://[-A-Za-z0-9._~:/?#\[\]@!$&()*+,;=%]+$'
   when: (kai_llm_baseurl | default('', true) | string | length) > 0
 
 - name: "Assert no base URL is smuggled through the model kwargs"
@@ -54,6 +59,33 @@
       {{ kai_llm_model_specific_kwargs }}.
     quiet: true
   when: kai_llm_model_specific_kwargs is defined
+
+# These reach the templates through an | int filter, which is what keeps a
+# replica count or a port an integer in the rendered manifest. Jinja's int
+# filter returns 0 for anything it cannot parse, so without this check a
+# setting of "oops" would not fail -- it would render replicas: 0 and scale
+# the Deployment down, which the API server accepts because it is a perfectly
+# valid manifest. The CRD cannot catch it: these are not declared, and
+# declaring them as integers would reject the string forms the role's own
+# defaults use ("1", "2112"). Ports out of range and the like are left to the
+# API server, which rejects them loudly; this is only about the values that
+# would otherwise be silently read as zero.
+- name: "Assert numeric settings are whole numbers"
+  ansible.builtin.assert:
+    that:
+      - lookup('vars', item, default='0') | string is match('^[0-9]+$')
+    fail_msg: >-
+      {{ item }} ({{ lookup('vars', item, default='') }}) must be a
+      non-negative whole number.
+    quiet: true
+  loop:
+    - hub_deployment_replicas
+    - ui_deployment_replicas
+    - hub_metrics_port
+    - hub_uid
+    - keycloak_service_port
+  loop_control:
+    label: "{{ item }}"
 
 - name: Gather available apis
   kubernetes.core.k8s_cluster_info:

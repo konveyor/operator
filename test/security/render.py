@@ -54,6 +54,26 @@ def _hash(value, algorithm="sha256"):
     return hashlib.new(algorithm, str(value).encode()).hexdigest()
 
 
+def _combine(*dicts, recursive=False):
+    merged = {}
+    for item in dicts:
+        for key, value in item.items():
+            if (recursive and isinstance(merged.get(key), dict)
+                    and isinstance(value, dict)):
+                merged[key] = _combine(merged[key], value, recursive=True)
+            else:
+                merged[key] = value
+    return merged
+
+
+def _dict2items(value, key_name="key", value_name="value"):
+    return [{key_name: key, value_name: item} for key, item in value.items()]
+
+
+def _items2dict(value, key_name="key", value_name="value"):
+    return {item[key_name]: item[value_name] for item in value}
+
+
 def environment(variables=None):
     env = Environment(
         loader=FileSystemLoader(str(TEMPLATES)),
@@ -68,6 +88,9 @@ def environment(variables=None):
     env.filters["b64encode"] = lambda v: v
     env.filters["b64decode"] = lambda v: v
     env.filters["quote"] = lambda v: shlex.quote(str(v))
+    env.filters["combine"] = _combine
+    env.filters["dict2items"] = _dict2items
+    env.filters["items2dict"] = _items2dict
 
     def lookup(kind, name, *args, **kwargs):
         # The role only uses lookup('template', ...), for the config checksum

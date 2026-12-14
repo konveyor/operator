@@ -61,6 +61,23 @@ def containers(obj, kind="Deployment"):
     raise AssertionError(f"no {kind} in rendered output")
 
 
+class HarnessTest(unittest.TestCase):
+    """Every role template must go through the harness.
+
+    The checks below that iterate templates mostly read source text, so a
+    template the harness cannot render is simply never rendered and its
+    rendered-output checks quietly do not run. That happened once already:
+    a template started using Ansible's combine/dict2items filters, which
+    plain Jinja does not have.
+    """
+
+    def test_every_role_template_renders(self):
+        for path in render.role_templates():
+            name = path.relative_to(render.TEMPLATES).as_posix()
+            with self.subTest(template=name):
+                render.render(name)
+
+
 class InjectionTest(unittest.TestCase):
     """A CR value must only ever change the field it is interpolated into."""
 

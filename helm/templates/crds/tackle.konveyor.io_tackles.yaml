@@ -232,7 +232,7 @@ spec:
                   The character set is restricted to what cannot terminate the
                   YAML scalar this is rendered into.
                 type: string
-                pattern: '^https?://[-A-Za-z0-9._~:/?#\[\]@!$&()*+,;=%]+$'
+                pattern: '^$|^https?://[-A-Za-z0-9._~:/?#\[\]@!$&()*+,;=%]+$'
           status:
             description: Status defines the observed state of the resource.
             type: object

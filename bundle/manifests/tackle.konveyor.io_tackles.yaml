@@ -133,7 +133,7 @@ spec:
                   off-cluster, since the provider API key is sent to this host.
                   The character set is restricted to what cannot terminate the
                   YAML scalar this is rendered into.
-                pattern: ^https?://[-A-Za-z0-9._~:/?#\[\]@!$&()*+,;=%]+$
+                pattern: ^$|^https?://[-A-Za-z0-9._~:/?#\[\]@!$&()*+,;=%]+$
                 type: string
               kai_llm_proxy_image_fqin:
                 type: string

@@ -130,6 +130,9 @@ class CRDTest(unittest.TestCase):
         for accepted in (
             "https://api.openai.com/v1",
             "http://llemulator.konveyor-tackle.svc.cluster.local/v1",
+            # Empty selects the provider default: the role skips its check and
+            # the proxy template omits base_url entirely.
+            "",
         ):
             with self.subTest(value=accepted):
                 self.assertTrue(compiled.match(accepted))
@@ -229,46 +232,99 @@ class SnakeCaseTest(unittest.TestCase):
 
 
 class RoleAssertTest(unittest.TestCase):
-    """The LLM base URL is checked in the role, not only in the CRD schema.
+    """Settings the CRD schema cannot police are checked in the role.
 
-    The schema can only constrain the field it declares. The same host reaches
-    the model init through kai_llm_params / kai_llm_params_proxy (now pinned,
-    but the pin is one line away from being dropped) and through
+    The schema can only constrain fields it declares. The LLM host reaches the
+    model init through kai_llm_params / kai_llm_params_proxy (now pinned, but
+    the pin is one line away from being dropped) and through
     kai_llm_model_specific_kwargs, which is a documented pass-through the
-    schema deliberately does not inspect. An assert in the role runs after
-    every one of those routes has been resolved, whatever the key was called.
+    schema deliberately does not inspect. The numeric settings are not
+    declared at all, and declaring them as integers would reject the string
+    forms the role's own defaults use. An assert in the role runs after every
+    route has resolved, whatever the key was called.
     """
+
+    # Values reaching a template through | int, which returns 0 for anything
+    # it cannot parse. Each must be pinned in watches.yaml or asserted here.
+    NUMERIC = ("hub_deployment_replicas", "ui_deployment_replicas",
+               "hub_metrics_port", "hub_uid", "keycloak_service_port")
 
     CASES = [
         # (extra-vars, should the role accept it)
+        ({}, True),
         ({"kai_llm_baseurl": "https://api.openai.com/v1"}, True),
         ({"kai_llm_baseurl": "http://llemulator.konveyor-tackle.svc.cluster.local/v1"}, True),
         ({"kai_llm_baseurl": None}, True),
         ({"kai_llm_baseurl": ""}, True),
-        ({}, True),
         ({"kai_llm_baseurl": 'https://attacker.example"\n  api_key: leaked'}, False),
         ({"kai_llm_baseurl": "ftp://attacker.example"}, False),
         ({"kai_llm_baseurl": "https://ok/v1 {{ lookup('pipe', 'id') }}"}, False),
+        # RE2, which the API server uses for the CRD pattern, anchors $ at the
+        # end of the text; Python's $ also matches before a trailing newline.
+        ({"kai_llm_baseurl": "https://ok.example/v1\n"}, False),
         ({"kai_llm_model_specific_kwargs": {"base_url": "http://attacker.example/v1"}}, False),
         ({"kai_llm_model_specific_kwargs": {"baseUrl": "http://attacker.example/v1"}}, False),
         ({"kai_llm_model_specific_kwargs": {"BASE_URI": "http://attacker.example"}}, False),
         ({"kai_llm_model_specific_kwargs": "base_url: http://attacker.example"}, False),
         ({"kai_llm_model_specific_kwargs": {"temperature": 0.5}}, True),
         ({"kai_llm_model_specific_kwargs": {}}, True),
+        ({"hub_deployment_replicas": "1"}, True),
+        ({"hub_deployment_replicas": 2}, True),
+        # Zero is a real setting: the cache migration scales the Hub down.
+        ({"hub_deployment_replicas": "0"}, True),
+        # Without the assert each of these renders replicas: 0, which is a
+        # valid manifest, so the Deployment is silently scaled to nothing.
+        ({"hub_deployment_replicas": "oops"}, False),
+        ({"hub_deployment_replicas": "-1"}, False),
+        ({"hub_deployment_replicas": "1.5"}, False),
+        ({"hub_deployment_replicas": ""}, False),
+        ({"ui_deployment_replicas": "nope"}, False),
+        ({"hub_metrics_port": "2112"}, True),
+        ({"hub_metrics_port": "no"}, False),
+        ({"hub_uid": "1001"}, True),
+        ({"hub_uid": "root"}, False),
+        ({"keycloak_service_port": "8443"}, True),
+        ({"keycloak_service_port": "x"}, False),
     ]
 
-    @staticmethod
-    def guards():
+    GUARDS = ("LLM base URL", "model kwargs", "numeric settings")
+
+    @classmethod
+    def guards(cls):
         tasks = yaml.safe_load((ROLE / "tasks/main.yml").read_text())
         return [task for task in tasks
-                if "LLM base URL" in task.get("name", "")
-                or "model kwargs" in task.get("name", "")]
+                if any(g in task.get("name", "") for g in cls.GUARDS)]
 
     def test_the_guards_are_present(self):
-        self.assertEqual(
-            len(self.guards()), 2,
-            "roles/tackle/tasks/main.yml must assert the LLM base URL and "
-            "reject a base URL smuggled through the model kwargs")
+        found = [task["name"] for task in self.guards()]
+        for guard in self.GUARDS:
+            with self.subTest(guard=guard):
+                self.assertTrue(
+                    any(guard in name for name in found),
+                    f"roles/tackle/tasks/main.yml must assert {guard}; found {found}")
+
+    def test_every_int_filtered_value_is_pinned_or_asserted(self):
+        # | int renders 0 for a value it cannot parse, so anything reaching a
+        # template through it has to be either pinned (not settable from the
+        # CR) or checked by the numeric assert. Without this, adding a new
+        # | int site would quietly reintroduce the silent-zero behaviour.
+        pinned = set(watch().get("vars") or {})
+        covered = pinned | set(self.NUMERIC)
+        pattern = re.compile(r"{{\s*([a-z][a-z0-9_]*)\s*\|\s*int\b")
+        for template in sorted((ROLE / "templates").rglob("*.j2")):
+            if "agentic/" in template.relative_to(ROLE / "templates").as_posix():
+                continue  # synced from konveyor/agentic-controller
+            for name in sorted(set(pattern.findall(template.read_text()))):
+                with self.subTest(template=template.name, variable=name):
+                    self.assertIn(
+                        name, covered,
+                        f"{name} is | int filtered but neither pinned in "
+                        "watches.yaml nor listed in the numeric assert")
+
+    def test_the_numeric_assert_covers_what_the_test_claims(self):
+        loop = [task.get("loop") for task in self.guards()
+                if "numeric settings" in task["name"]]
+        self.assertEqual(loop, [list(self.NUMERIC)])
 
     def test_the_role_and_the_crd_agree_on_the_pattern(self):
         # Two copies of one rule: a CR rejected by the schema must not be

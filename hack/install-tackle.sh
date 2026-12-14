@@ -132,25 +132,40 @@ configure_operator_images() {
   fi
   echo "Configuring operator images on Subscription ${subscription}"
 
+  # spec.config.env is a plain list, so a merge patch would replace it whole
+  # and drop anything already there -- a RELATED_IMAGE_* the README told the
+  # user to put on the Subscription, or an entry using valueFrom. Read the
+  # current list, replace only the five entries this script owns, and send the
+  # result back.
+  local patch
+  patch=$(kubectl get subscriptions.operators.coreos.com "${subscription}" \
+            --namespace "${NAMESPACE}" -o json |
+          HUB_IMAGE="${HUB_IMAGE}" \
+          UI_IMAGE="${UI_IMAGE}" \
+          ADDON_ANALYZER_IMAGE="${ADDON_ANALYZER_IMAGE}" \
+          JAVA_PROVIDER_IMAGE="${JAVA_PROVIDER_IMAGE}" \
+          C_SHARP_PROVIDER_IMAGE="${C_SHARP_PROVIDER_IMAGE}" \
+          python3 -I -c '
+import json, os, sys
+
+managed = {
+    "RELATED_IMAGE_TACKLE_HUB": os.environ["HUB_IMAGE"],
+    "RELATED_IMAGE_TACKLE_UI": os.environ["UI_IMAGE"],
+    "RELATED_IMAGE_ADDON_ANALYZER": os.environ["ADDON_ANALYZER_IMAGE"],
+    "RELATED_IMAGE_PROVIDER_JAVA": os.environ["JAVA_PROVIDER_IMAGE"],
+    "RELATED_IMAGE_PROVIDER_C_SHARP": os.environ["C_SHARP_PROVIDER_IMAGE"],
+}
+subscription = json.load(sys.stdin)
+env = subscription.get("spec", {}).get("config", {}).get("env") or []
+kept = [entry for entry in env if entry.get("name") not in managed]
+merged = kept + [{"name": name, "value": value} for name, value in managed.items()]
+json.dump({"spec": {"config": {"env": merged}}}, sys.stdout)
+')
+
   kubectl patch subscriptions.operators.coreos.com "${subscription}" \
     --namespace "${NAMESPACE}" \
     --type merge \
-    --patch "$(cat <<EOF
-spec:
-  config:
-    env:
-    - name: RELATED_IMAGE_TACKLE_HUB
-      value: "${HUB_IMAGE}"
-    - name: RELATED_IMAGE_TACKLE_UI
-      value: "${UI_IMAGE}"
-    - name: RELATED_IMAGE_ADDON_ANALYZER
-      value: "${ADDON_ANALYZER_IMAGE}"
-    - name: RELATED_IMAGE_PROVIDER_JAVA
-      value: "${JAVA_PROVIDER_IMAGE}"
-    - name: RELATED_IMAGE_PROVIDER_C_SHARP
-      value: "${C_SHARP_PROVIDER_IMAGE}"
-EOF
-)"
+    --patch "${patch}"
 
   # OLM propagates the Subscription config into the Deployment asynchronously.
   # Waiting on the rollout alone would pass immediately against the old, still
