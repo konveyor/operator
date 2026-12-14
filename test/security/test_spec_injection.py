@@ -275,6 +275,27 @@ class DerivedDefaultTest(unittest.TestCase):
                     covered,
                     f"{name} is not read by the role; README.md has to say so")
 
+    def test_the_documented_pin_list_matches_watches(self):
+        # A CR setting one of these stops having any effect, silently, so the
+        # upgrade note lists them for people to check their CRs against.
+        # Hand-maintained prose goes stale; this is what keeps it honest.
+        # the note is a blockquote, so every line carries a "> " marker
+        readme = re.sub(r"(?m)^> ?", "", (ROOT / "README.md").read_text())
+        block = re.search(
+            r"<details><summary>Settings now fixed by the operator</summary>\n(.*?)\n</details>",
+            readme, re.S)
+        self.assertIsNotNone(
+            block, "README.md must list the settings a CR can no longer change")
+        documented = set(re.findall(r"`([a-z0-9_]+)`", block.group(1)))
+        pinned = set(watch().get("vars") or {})
+        self.assertEqual(
+            sorted(documented - pinned), [],
+            "README.md lists settings that are not pinned")
+        self.assertEqual(
+            sorted(pinned - documented), [],
+            "these are pinned but not listed in README.md, so an upgrading "
+            "user has no way to find out their CR setting stopped working")
+
     def test_image_overrides_are_not_pinned(self):
         # The other half of the allowlist: these have to stay settable, and a
         # pin would silently stop a CR override from taking effect rather than

@@ -332,30 +332,92 @@ If operator defaults need to be altered, the Tackle CR spec can be customized to
 > and no write to a CR is refused. An `app_namespace` already on a CR simply
 > stops taking effect; it was only ever valid as the CR's own namespace.
 >
-> **`app_name` needs a check before you upgrade.** Resource names are derived
-> from it — `<app_name>-hub`, `<app_name>-hub-database-volume-claim`,
-> `<app_name>-hub-bucket-volume-claim`, `<app_name>-cache-volume-claim` — and
-> it is now taken from the operator's environment instead of the CR. If a CR
-> set an `app_name` that differs from the operator's `APP_NAME`, the upgraded
-> operator derives different names, creates fresh PersistentVolumeClaims and
-> starts the Hub against empty storage. The old claims are left behind intact,
-> but nothing mounts them.
+> **Check your CRs for settings that stop taking effect.** Values the role
+> computes for itself — object names, in-cluster URLs, volume claim names,
+> the Hub and UI ports — are now fixed by the operator rather than read from
+> the CR. A CR that set one of them is still accepted, but the value is
+> ignored from the moment the new operator starts, with no error. The full
+> list is below. Two of them change what the workload is storing data in, so
+> check before you upgrade:
 >
 > ```sh
-> kubectl get tackle -A -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name}: {.spec.app_name}{"\n"}{end}'
+> kubectl get tackle -A -o json |
+>   jq -r '.items[] | "\(.metadata.namespace)/\(.metadata.name): \(.spec | keys | join(" "))"'
 > ```
 >
-> If that prints nothing after the colon, you are not affected. If it prints a
-> name, set `APP_NAME` to that same value on the operator Deployment or on the
-> Subscription before upgrading, and every derived name stays as it is:
+> Compare the keys printed against the list below. If none appear, nothing
+> changes for you.
+>
+> <details><summary>Settings now fixed by the operator</summary>
+>
+> `app_name`, `app_namespace`, `app_profile`, `app_version`,
+> `agentic_metrics_bind_address`, `analyzer_service_name`,
+> `cache_data_volume_claim_name`, `cache_data_volume_name`,
+> `http_proxy`, `https_proxy`, `no_proxy`,
+> `hub_bucket_volume_claim_name`, `hub_bucket_volume_name`,
+> `hub_container_name`, `hub_database_volume_claim_name`,
+> `hub_database_volume_name`, `hub_deployment_name`, `hub_port`, `hub_proto`,
+> `hub_secret_name`, `hub_service_name`, `hub_serviceaccount_name`,
+> `hub_task_sa`, `hub_tls_secret_name`, `hub_url`,
+> `kai_database_address`, `kai_database_volume_claim_name`,
+> `kai_llm_params`, `kai_llm_params_proxy`, `kai_llm_proxy_api_key_env`,
+> `kai_llm_proxy_internal_url`, `kai_llm_proxy_model_id`,
+> `kai_llm_proxy_model_prefix`, `kai_llm_proxy_provider_id`,
+> `kai_llm_proxy_provider_type`, `kai_service_name`, `kai_url`,
+> `language_discovery_service_name`,
+> `pathfinder_database_data_volume_claim_name`,
+> `pathfinder_database_deployment_name`, `pathfinder_database_secret_name`,
+> `pathfinder_database_service_name`, `pathfinder_deployment_name`,
+> `pathfinder_service_name`, `platform_service_name`,
+> `provider_c_sharp_service_name`, `provider_go_service_name`,
+> `provider_java_service_name`, `provider_nodejs_service_name`,
+> `provider_python_service_name`, `ui_configmap_name`, `ui_container_name`,
+> `ui_deployment_name`, `ui_ingress_name`, `ui_port`, `ui_proto`,
+> `ui_route_name`, `ui_service_name`, `ui_serviceaccount_name`,
+> `ui_tls_secret_name`
+>
+> </details>
+>
+> **`app_name`, and any volume claim name, affect your data.** Claim names
+> are derived from `app_name` — `<app_name>-hub-database-volume-claim`,
+> `<app_name>-hub-bucket-volume-claim`, `<app_name>-cache-volume-claim` — or
+> were set outright on the CR. Either way, if the name the upgraded operator
+> derives differs from the one in use, it creates a fresh
+> PersistentVolumeClaim and starts the Hub against empty storage. The old
+> claims are left intact, but nothing mounts them.
+>
+> If your CR set `app_name`, set `APP_NAME` to that same value on the
+> operator Deployment or Subscription before upgrading, and every derived
+> name stays as it is:
 >
 > ```sh
 > kubectl patch subscription <subscription> -n <namespace> --type merge \
->   -p '{"spec":{"config":{"env":[{"name":"APP_NAME","value":"<the app_name from above>"}]}}}'
+>   -p '{"spec":{"config":{"env":[{"name":"APP_NAME","value":"<the app_name>"}]}}}'
 > ```
 >
 > A merge patch replaces `spec.config.env` whole, so include any entries
 > already there.
+>
+> If your CR set a `*_volume_claim_name` directly, there is no equivalent
+> switch: the claim name is now always derived. Either rename the data onto
+> the derived claim before upgrading — create a PVC under the derived name
+> and copy the contents across — or keep the old PVC and accept that the Hub
+> starts empty.
+>
+> **Under a multi-namespace install, one `APP_NAME` cannot serve two
+> different `app_name` values.** This operator supports `MultiNamespace`, so
+> one operator may reconcile Tackle CRs in several namespaces. `APP_NAME` is
+> a single operator-wide setting: pointing it at one CR's `app_name`
+> preserves that installation's names and changes the other's.
+>
+> ```sh
+> kubectl get tackle -A -o json | jq -r '[.items[].spec.app_name // empty] | unique'
+> ```
+>
+> If that prints more than one value, no single `APP_NAME` preserves them
+> all. Split them into separate operator installations — one per namespace,
+> in `OwnNamespace` or `SingleNamespace` mode, each with its own `APP_NAME` —
+> before upgrading.
 >
 > Values in the CR spec are no longer evaluated as Jinja templates, so a
 > setting containing `{{ ... }}` is now taken literally rather than rendered
@@ -365,12 +427,27 @@ If operator defaults need to be altered, the Tackle CR spec can be customized to
 > prefer `https://` for anything outside the cluster, since the provider API
 > key is sent to that host.
 >
-> Cluster administrators should install this operator into a namespace that no
-> untrusted user holds `edit` or `admin` in. OLMv0 adds the CR's rules to the
-> aggregated `edit`/`admin` ClusterRoles, but a RoleBinding still only grants
-> them within its own namespace, so a tenant with `edit` in their own project
-> can create a Tackle there — only CRs in namespaces this operator watches are
-> reconciled ([RHSB-2026-022](https://access.redhat.com/security/vulnerabilities/RHSB-2026-022)).
+> **Who may write a Tackle CR.** OLMv0 adds this CRD's rules to the
+> aggregated `edit`/`admin` ClusterRoles, so every user holding `edit` or
+> `admin` in any namespace can create a Tackle there
+> ([RHSB-2026-022](https://access.redhat.com/security/vulnerabilities/RHSB-2026-022)).
+> A RoleBinding only grants within its own namespace, and only CRs in a
+> namespace this operator watches are reconciled, so what matters is who can
+> write a CR in a *watched* namespace. Writing one means choosing a container
+> image the operator then runs with its own credentials.
+>
+> So the requirement is not just the installation namespace: **no untrusted
+> user should hold `edit` or `admin` in any namespace this operator watches.**
+> Under `OwnNamespace` that is the installation namespace alone. Under
+> `SingleNamespace` or `MultiNamespace` it is every namespace listed in the
+> OperatorGroup's `spec.targetNamespaces`, which you can check with:
+>
+> ```sh
+> kubectl get operatorgroup -n <namespace> -o jsonpath='{.items[*].spec.targetNamespaces}'
+> ```
+>
+> If a watched namespace has untrusted users in it, either drop it from
+> `targetNamespaces` or remove those grants.
 
 Name | Default | Description
 --- | --- | ---
