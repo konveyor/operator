@@ -351,41 +351,82 @@ If operator defaults need to be altered, the Tackle CR spec can be customized to
 > a replica count, UID or port that is not a whole number (which previously
 > rendered as `0`).
 >
-> **If a CR sets `app_name`, check it before you upgrade.** Object names are
-> derived from `app_name`, including the volume claim names
-> `<app_name>-hub-database-volume-claim`, `<app_name>-hub-bucket-volume-claim`
-> and `<app_name>-cache-volume-claim`. Once `app_name` comes from `APP_NAME`
-> instead of the CR, a different name is derived, the operator creates a fresh
-> PersistentVolumeClaim, and the Hub starts against empty storage. The old
-> claims are left intact, but nothing mounts them.
+> **If a CR sets `app_name`, plan this before you upgrade.** Object names are
+> derived from `app_name`, so once `app_name` comes from `APP_NAME` instead of
+> the CR, different names are derived. Two kinds of object hold state and are
+> *not* recreated from what is already there:
+>
+> * **The five volume claims** — `<app_name>-hub-database-volume-claim`,
+>   `<app_name>-hub-bucket-volume-claim`, `<app_name>-cache-volume-claim`,
+>   `<app_name>-hub-kai-database-volume-claim` and
+>   `<app_name>-pathfinder-postgresql-volume-claim`. Under a new name the
+>   operator creates a fresh PersistentVolumeClaim and the workload starts
+>   against empty storage. The old claims are left intact, but nothing mounts
+>   them.
+> * **The Hub Secret**, `<app_name>-hub`. It holds `passphrase` and
+>   `addon_token`, and the role creates it only when a Secret of that name is
+>   absent — so under a new name it mints new values rather than reusing the
+>   old ones. `passphrase` is the AES key the Hub reads as
+>   `ENCRYPTION_PASSPHRASE`, so losing it leaves the credentials stored in the
+>   retained Hub database undecryptable. Keeping the database without keeping
+>   this Secret is worse than not keeping either.
+>
+> (`kai-db-secret` and `kai-api-keys` are fixed names and are unaffected, as
+> are the TLS serving certificates, which are reissued.)
+>
+> What matters is each CR's *effective* `app_name`: its own value, or the
+> operator's current `APP_NAME` where the CR does not set one. A CR that is
+> silent today is still pinned to a name, so leave it out of the comparison and
+> you will change it. Read the operator's current value, then list every CR
+> against it:
 >
 > ```sh
-> kubectl get tackle -A -o json | jq -r '[.items[].spec.app_name // empty] | unique'
+> APP_NAME=$(kubectl get deploy -n <operator-namespace> -l name=tackle-operator \
+>   -o jsonpath='{.items[0].spec.template.spec.containers[0].env[?(@.name=="APP_NAME")].value}')
+> kubectl get tackle -A -o json | jq -r --arg current "${APP_NAME:-tackle}" '
+>   .items[]
+>   | (.spec.app_name // $current) as $effective
+>   | [.spec | to_entries[]
+>      | select(.key | test("_volume_claim_name$|^hub_secret_name$")) | .key] as $set
+>   | "\(.metadata.namespace)/\(.metadata.name)\t\($effective)\t\(if ($set|length) == 0 then "-" else ($set|join(",")) end)"'
 > ```
 >
-> If that prints nothing, no CR sets `app_name` and nothing changes for you.
-> If it prints one value, set `APP_NAME` to it on the operator Deployment or
-> Subscription before upgrading and every derived name stays as it is:
+> The second column is the effective name; the third names any claim or Secret
+> the CR already pins for itself, which stays settable and needs nothing done.
+>
+> If every effective name is the same, set `APP_NAME` to it on the operator
+> Deployment or Subscription before upgrading and every derived name stays as
+> it is:
 >
 > ```sh
 > kubectl patch subscription <subscription> -n <namespace> --type merge \
->   -p '{"spec":{"config":{"env":[{"name":"APP_NAME","value":"<the app_name>"}]}}}'
+>   -p '{"spec":{"config":{"env":[{"name":"APP_NAME","value":"<the effective app_name>"}]}}}'
 > ```
 >
 > A merge patch replaces `spec.config.env` whole, so include any entries
 > already there.
 >
-> If it prints more than one value — possible under `MultiNamespace`, where
-> one operator reconciles CRs in several namespaces while `APP_NAME` is a
-> single operator-wide setting — no one `APP_NAME` preserves them all. Set the
-> claim names explicitly on each CR instead, which stays settable:
+> If the effective names differ — possible under `MultiNamespace`, where one
+> operator reconciles CRs in several namespaces while `APP_NAME` is a single
+> operator-wide setting — then no one `APP_NAME` preserves them all, and
+> setting it to one of them changes every other installation. Name the objects
+> on each CR instead, which stays settable, using that installation's existing
+> names:
 >
 > ```yaml
 > spec:
->   hub_database_volume_claim_name: <existing claim>
->   hub_bucket_volume_claim_name: <existing claim>
->   cache_data_volume_claim_name: <existing claim>
+>   hub_secret_name: <app_name>-hub
+>   hub_database_volume_claim_name: <app_name>-hub-database-volume-claim
+>   hub_bucket_volume_claim_name: <app_name>-hub-bucket-volume-claim
+>   cache_data_volume_claim_name: <app_name>-cache-volume-claim
+>   # only where Kai is enabled
+>   kai_database_volume_claim_name: <app_name>-hub-kai-database-volume-claim
 > ```
+>
+> Either way, do it before the upgraded operator first reconciles the CR. Check
+> the names against what is really in the namespace rather than deriving them,
+> and confirm afterwards that the Hub pod mounts the claims you expect and that
+> `<app_name>-hub` still carries its original `passphrase`.
 >
 > Values in the CR spec are no longer evaluated as Jinja templates, so a
 > setting containing `{{ ... }}` is now taken literally rather than rendered

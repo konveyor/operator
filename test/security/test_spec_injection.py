@@ -61,6 +61,28 @@ def watch():
     return yaml.safe_load((ROOT / "watches.yaml").read_text())[0]
 
 
+def render_defaults(names, **overrides):
+    """Resolve role defaults the way the role would, for the given names.
+
+    Used to check documentation against the names the role really derives,
+    rather than against a second hand-written copy of the derivation.
+    """
+    import jinja2
+
+    values = dict(defaults(), **overrides)
+    environment = jinja2.Environment(undefined=jinja2.StrictUndefined)
+    resolved = {}
+    for name in names:
+        value = str(values[name])
+        for _ in range(10):  # defaults nest a few deep; this is ample
+            if "{{" not in value:
+                break
+            value = environment.from_string(value).render(**values)
+        assert "{{" not in value, f"{name} did not resolve: {value}"
+        resolved[name] = value
+    return resolved
+
+
 class WatchesTest(unittest.TestCase):
     def test_spec_values_are_not_templated(self):
         # Without markUnsafe, a spec string is Jinja-rendered by the role, so
@@ -350,6 +372,38 @@ class DerivedDefaultTest(unittest.TestCase):
                     f"`{name}`", prose,
                     "the section that reserves kai_llm_params has to say "
                     f"that {name} is what to set instead")
+
+    # Objects that hold state and are named from app_name, so a change of
+    # app_name silently switches the workload onto a new, empty one. The Hub
+    # Secret is the worst of them: the role creates it only when absent, so a
+    # rename mints a new passphrase and the credentials in the retained Hub
+    # database stop decrypting.
+    STATEFUL = ("hub_database_volume_claim_name", "hub_bucket_volume_claim_name",
+                "cache_data_volume_claim_name", "kai_database_volume_claim_name",
+                "pathfinder_database_data_volume_claim_name", "hub_secret_name")
+
+    def test_the_upgrade_note_names_every_app_name_derived_stateful_object(self):
+        # The upgrade procedure tells people which objects to carry across. A
+        # name missing from it, or a name that does not resolve to what the
+        # role actually derives, loses someone's data -- so resolve each one
+        # from defaults/main.yml instead of restating it.
+        readme = re.sub(r"(?m)^> ?", "", (ROOT / "README.md").read_text())
+        resolved = render_defaults(self.STATEFUL, app_name="APPNAME")
+        for name, value in sorted(resolved.items()):
+            with self.subTest(object=name):
+                documented = value.replace("APPNAME", "<app_name>")
+                self.assertIn(
+                    f"`{documented}`", readme,
+                    f"the upgrade note must name {documented}, which is what "
+                    f"the role derives for {name}")
+
+    def test_every_app_name_derived_stateful_object_is_listed(self):
+        # The other direction: a new claim added to the role has to be added
+        # to STATEFUL, and so to the note, rather than quietly not migrating.
+        claims = {name for name in defaults() if name.endswith("_volume_claim_name")}
+        self.assertEqual(
+            sorted(claims - set(self.STATEFUL)), [],
+            "a volume claim the role derives is missing from the upgrade note")
 
     def test_image_overrides_are_not_pinned(self):
         # The other half of the allowlist: these have to stay settable, and a
