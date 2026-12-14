@@ -67,6 +67,14 @@ spec:
             # reach a mirror or a private registry.
             - name: VERIFICATION_IMAGE
               value: "{{ agentic_verification_image | default('') }}"
+            # The one namespace the controller serves, matching the namespaced
+            # agentic-controller-role. Without it the controller watches every
+            # namespace, which that Role forbids, and never becomes ready: its
+            # log fills with "Failed to watch".
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
           ports:
             - containerPort: 8081
               name: health
