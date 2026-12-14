@@ -3,7 +3,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: kai-db
-  namespace: {{ app_namespace }}
+  namespace: {{ app_namespace | string | to_json }}
 spec:
   replicas: 1
   selector:
@@ -16,37 +16,37 @@ spec:
     spec:
       containers:
         - name: kai-db
-          image: "{{ kai_database_image_fqin }}"
+          image: {{ kai_database_image_fqin | string | to_json }}
           env:
             - name: POSTGRESQL_DATABASE
               valueFrom:
                 secretKeyRef:
-                  name: "{{ kai_database_secret_name }}"
+                  name: {{ kai_database_secret_name | string | to_json }}
                   key: POSTGRESQL_DATABASE
             - name: POSTGRESQL_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: "{{ kai_database_secret_name }}"
+                  name: {{ kai_database_secret_name | string | to_json }}
                   key: POSTGRESQL_PASSWORD
             - name: POSTGRES_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: "{{ kai_database_secret_name }}"
+                  name: {{ kai_database_secret_name | string | to_json }}
                   key: POSTGRESQL_PASSWORD
             - name: POSTGRES_USER
               valueFrom:
                 secretKeyRef:
-                  name: "{{ kai_database_secret_name }}"
+                  name: {{ kai_database_secret_name | string | to_json }}
                   key: POSTGRESQL_USER
             - name: POSTGRES_DB
               valueFrom:
                 secretKeyRef:
-                  name: "{{ kai_database_secret_name }}"
+                  name: {{ kai_database_secret_name | string | to_json }}
                   key: POSTGRESQL_DATABASE
             - name: POSTGRESQL_USER
               valueFrom:
                 secretKeyRef:
-                  name: "{{ kai_database_secret_name }}"
+                  name: {{ kai_database_secret_name | string | to_json }}
                   key: POSTGRESQL_USER
           volumeMounts:
             - mountPath: /var/lib/postgresql/data
@@ -54,4 +54,4 @@ spec:
       volumes:
         - name: kai-db-data
           persistentVolumeClaim:
-            claimName: "{{ kai_database_volume_claim_name }}"
+            claimName: {{ kai_database_volume_claim_name | string | to_json }}

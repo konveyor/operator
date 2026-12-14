@@ -3,7 +3,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: kai-api
-  namespace: "{{ app_namespace }}"
+  namespace: {{ app_namespace | string | to_json }}
 spec:
   replicas: 1
   selector:
@@ -16,24 +16,24 @@ spec:
     spec:
       containers:
         - name: kai-solution-server
-          image: "{{ kai_fqin }}"
+          image: {{ kai_fqin | string | to_json }}
           ports:
             - containerPort: 8000
           env:
             - name: MOUNT_PATH
               value: /api
             - name: KAI_LLM_PARAMS
-              value: '{{ kai_llm_params | to_json }}'
+              value: {{ (kai_llm_params | to_json) | to_json }}
 {% if kai_solution_server_enabled|bool %}
             - name: KAI_DB_DSN
-              value: 'postgresql+asyncpg://kai:{{ pg_password }}@{{ kai_database_address }}:5432/kai'
+              value: {{ ("postgresql+asyncpg://kai:" ~ pg_password ~ "@" ~ kai_database_address ~ ":5432/kai") | string | to_json }}
 {% endif %}
 {% if kai_api_key_secret_status.resources | length > 0 %}
 {% for (key, value) in kai_api_key_secret_status.resources.0.data.items() %}
-            - name: {{ key }}
+            - name: {{ key | string | to_json }}
               valueFrom:
                 secretKeyRef:
-                  name: "{{ kai_api_key_secret_name }}"
-                  key: {{ key }}
+                  name: {{ kai_api_key_secret_name | string | to_json }}
+                  key: {{ key | string | to_json }}
 {% endfor %}
 {% endif %}

@@ -107,6 +107,36 @@ kubectl rollout status -w deployment/catalog-operator --namespace="${olm_namespa
 kubectl wait --namespace "${olm_namespace}" --for='jsonpath={.status.phase}'=Succeeded clusterserviceversions.operators.coreos.com packageserver
 kubectl get customresourcedefinitions.apiextensions.k8s.io tackles.tackle.konveyor.io || install_operator
 
+# Container images are operator configuration rather than CR configuration:
+# the *_fqin fields are pinned in watches.yaml and rejected by the Tackle CRD,
+# so setting them on the CR no longer selects an image. Put them on the
+# Subscription instead, which is the supported OLM way to add environment to
+# the operator Deployment; OLM rolls the Deployment out again with them.
+configure_operator_images() {
+  kubectl patch subscription konveyor-operator \
+    --namespace "${NAMESPACE}" \
+    --type merge \
+    --patch "$(cat <<EOF
+spec:
+  config:
+    env:
+    - name: RELATED_IMAGE_TACKLE_HUB
+      value: "${HUB_IMAGE}"
+    - name: RELATED_IMAGE_TACKLE_UI
+      value: "${UI_IMAGE}"
+    - name: RELATED_IMAGE_ADDON_ANALYZER
+      value: "${ADDON_ANALYZER_IMAGE}"
+    - name: RELATED_IMAGE_PROVIDER_JAVA
+      value: "${JAVA_PROVIDER_IMAGE}"
+    - name: RELATED_IMAGE_PROVIDER_C_SHARP
+      value: "${C_SHARP_PROVIDER_IMAGE}"
+EOF
+)"
+  kubectl rollout status -w deployment/tackle-operator \
+    --namespace "${NAMESPACE}" --timeout=300s
+}
+
+configure_operator_images
 
 # Create, and wait for, tackle
 kubectl wait \
@@ -121,14 +151,9 @@ metadata:
   namespace: ${NAMESPACE}
 spec:
   feature_auth_required: ${FEATURE_AUTH_REQUIRED}
-  hub_image_fqin: ${HUB_IMAGE}
-  ui_image_fqin: ${UI_IMAGE}
   ui_ingress_class_name: ${UI_INGRESS_CLASS_NAME}
-  analyzer_fqin: ${ADDON_ANALYZER_IMAGE}
   image_pull_policy: ${IMAGE_PULL_POLICY}
   analyzer_container_requests_memory: ${ANALYZER_CONTAINER_REQUESTS_MEMORY}
-  provider_java_image_fqin: ${JAVA_PROVIDER_IMAGE}
-  provider_c_sharp_image_fqin: ${C_SHARP_PROVIDER_IMAGE}
   analyzer_container_requests_cpu: ${ANALYZER_CONTAINER_REQUESTS_CPU}
   disable_maven_search: ${DISABLE_MAVEN_SEARCH}
 EOF

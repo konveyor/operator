@@ -293,15 +293,29 @@ If operator defaults need to be altered, the Tackle CR spec can be customized to
 > `RELATED_IMAGE_*` environment variable on the operator Deployment or the
 > Subscription instead.
 >
+> **Upgrading an existing install.** These fields are now rejected rather than
+> ignored, so a Tackle CR that already sets `app_name`, `app_namespace` or any
+> `*_fqin` cannot be edited until they are removed — the API server refuses the
+> update, including unrelated edits to the same CR. An existing CR keeps
+> running; the operator ignores the fields and uses its own environment. Remove
+> them with `kubectl patch tackle tackle --type json -p
+> '[{"op":"remove","path":"/spec/hub_image_fqin"}]'` (repeat per field), and
+> move any image overrides to `RELATED_IMAGE_*` on the Subscription.
+>
 > Values in the CR spec are also no longer evaluated as Jinja templates, so a
 > setting containing `{{ ... }}` is now taken literally rather than rendered
-> inside the operator pod. `kai_llm_baseurl` must be an `https://` URL.
+> inside the operator pod. A camelCase spelling of a setting is no longer
+> folded into its snake_case name, so `kaiLlmBaseurl` has no effect where
+> `kai_llm_baseurl` does. `kai_llm_baseurl` accepts `http://` and `https://`;
+> prefer `https://` for anything outside the cluster, since the provider API
+> key is sent to that host.
 >
 > Cluster administrators should install this operator into a namespace that no
-> untrusted user holds `edit` or `admin` in. A tenant with `edit` in a namespace
-> the operator targets can create and patch the Tackle CR there, and OLMv0
-> extends namespace-scoped `edit`/`admin` to operator CRs cluster-wide
-> ([RHSB-2026-022](https://access.redhat.com/security/vulnerabilities/RHSB-2026-022)).
+> untrusted user holds `edit` or `admin` in. OLMv0 adds the CR's rules to the
+> aggregated `edit`/`admin` ClusterRoles, but a RoleBinding still only grants
+> them within its own namespace, so a tenant with `edit` in their own project
+> can create a Tackle there — only CRs in namespaces this operator watches are
+> reconciled ([RHSB-2026-022](https://access.redhat.com/security/vulnerabilities/RHSB-2026-022)).
 
 Name | Default | Description
 --- | --- | ---

@@ -22,6 +22,23 @@
   # inside the operator pod with a value such as "{{ lookup('pipe', '...') }}".
   markUnsafe: true
 
+  # Why parameters are NOT snake_cased. With the conversion on (the default),
+  # ansible-operator folds a camelCase spec key into the snake_case variable of
+  # the same name *after* admission has run. The CRD therefore cannot see it:
+  # kaiLlmBaseurl is preserved as an unknown field, passes the
+  # kai_llm_baseurl pattern below untouched, and then arrives at the role as
+  # kai_llm_baseurl. Every control that lives in the CRD schema rather than in
+  # vars: is bypassable that way. (The vars: pins are not -- they are merged
+  # last, so they win under any spelling.)
+  #
+  # Turning the conversion off is a no-op for this operator: all 219 variables
+  # in roles/tackle/defaults/main.yml are already lowercase-and-underscore, so
+  # ToSnake is the identity for every one of them, and the CR API is documented
+  # in snake_case throughout. The only camelCase identifiers the role reads are
+  # attributes of cluster objects it fetches, not spec keys. A camelCase spec
+  # key now simply does nothing instead of silently taking effect.
+  snakeCaseParameters: false
+
   # vars are merged into the parameter set *after* the spec, so they are the one
   # place a variable can be made non-overridable from the CR. Everything that
   # selects a namespace, an object name, or a container image belongs here.

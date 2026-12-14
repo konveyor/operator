@@ -90,28 +90,55 @@ class CRDTest(unittest.TestCase):
                 self.assertIn(name, self.spec["properties"])
                 self.assertIn(f"!has(self.{name})", re.sub(r"\s+", "", rules).replace("&&", " && "))
 
-    def test_llm_base_url_is_constrained_to_https(self):
-        pattern = self.spec["properties"]["kai_llm_baseurl"]["pattern"]
-        compiled = re.compile(pattern)
-        self.assertTrue(compiled.match("https://api.openai.com/v1"))
+    def test_llm_base_url_accepts_in_cluster_endpoints(self):
+        # http:// is allowed on purpose: in-cluster model servers (Ollama,
+        # vLLM, the test emulator) are reached over a plain Service URL, and
+        # that is the normal case in a disconnected install. https does not
+        # keep the API key in the cluster either -- a CR author can name any
+        # https host they control -- so the pattern is about keeping the value
+        # inside its YAML scalar, not about transport.
+        compiled = re.compile(self.spec["properties"]["kai_llm_baseurl"]["pattern"])
+        for accepted in (
+            "https://api.openai.com/v1",
+            "http://llemulator.konveyor-tackle.svc.cluster.local/v1",
+        ):
+            with self.subTest(value=accepted):
+                self.assertTrue(compiled.match(accepted))
         for rejected in (
-            "http://attacker.example/v1",  # credential sent in the clear
             "https://attacker.example\n          api_key: leaked",  # YAML break-out
             'https://attacker.example"',
+            "ftp://attacker.example",
+            "{{ lookup('pipe', 'id') }}",
         ):
             with self.subTest(value=rejected):
                 self.assertFalse(compiled.match(rejected))
 
 
-class TemplateTest(unittest.TestCase):
-    # A tenant-supplied value interpolated into an unquoted YAML scalar can add
-    # sibling keys to the document the operator is about to apply.
-    UNQUOTED = re.compile(r"^\s*-?\s*[A-Za-z_][A-Za-z0-9_]*: [^\"'|>\s]*\{\{", re.M)
+class SnakeCaseTest(unittest.TestCase):
+    """A camelCase spec key must not become a snake_case variable.
 
-    def test_llm_proxy_configmap_quotes_every_interpolation(self):
-        template = ROLE / "templates/kai/llm-proxy-configmap.yaml.j2"
-        found = self.UNQUOTED.findall(template.read_text())
-        self.assertEqual(found, [], f"unquoted interpolation in {template.name}: {found}")
+    With the conversion on, ansible-operator folds kaiLlmBaseurl into
+    kai_llm_baseurl *after* admission. The CRD never sees it -- it is kept by
+    x-kubernetes-preserve-unknown-fields -- so the pattern above, and every
+    other control that lives in the schema, is bypassable under a camelCase
+    spelling. (The watches.yaml pins are not: they merge last and win under
+    any spelling.)
+    """
+
+    def test_parameters_are_not_snake_cased(self):
+        self.assertIs(watch().get("snakeCaseParameters"), False)
+
+    def test_conversion_is_a_no_op_for_every_role_variable(self):
+        # snakeCaseParameters: false only stays safe while the role's own
+        # variables are already snake_case; a camelCase default added later
+        # would silently stop being settable from the CR.
+        defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text())
+        for name in defaults:
+            with self.subTest(variable=name):
+                self.assertRegex(
+                    name, r"^[a-z][a-z0-9_]*$",
+                    f"{name} is not snake_case; with snakeCaseParameters: false "
+                    "it is no longer reachable from the CR spec")
 
 
 if __name__ == "__main__":

@@ -97,12 +97,16 @@ spec:
                 type: string
               kai_llm_baseurl:
                 description: |-
-                  Base URL of the LLM service used by the Kai solution server and
-                  the llm-proxy. The configured provider API key is sent to this
-                  host, so it is constrained to https and to characters that
-                  cannot break out of the YAML scalar it is rendered into.
+                  Base URL of the LLM service used by the Kai solution server
+                  and the llm-proxy. http:// is allowed because in-cluster
+                  model servers (Ollama, vLLM, the test emulator) are commonly
+                  reached over a plain Service URL, which is also the normal
+                  case in a disconnected install; prefer https:// for anything
+                  off-cluster, since the provider API key is sent to this host.
+                  The character set is restricted to what cannot terminate the
+                  YAML scalar this is rendered into.
                 type: string
-                pattern: '^https://[-A-Za-z0-9._~:/?#\[\]@!$&()*+,;=%]+$'
+                pattern: '^https?://[-A-Za-z0-9._~:/?#\[\]@!$&()*+,;=%]+$'
             x-kubernetes-validations:
             - message: >-
                 app_name, app_namespace and the *_fqin image variables are
