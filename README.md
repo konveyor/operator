@@ -293,15 +293,17 @@ If operator defaults need to be altered, the Tackle CR spec can be customized to
 > `RELATED_IMAGE_*` environment variable on the operator Deployment or the
 > Subscription instead.
 >
-> **Upgrading an existing install.** These fields are now rejected rather than
-> ignored, so a Tackle CR that already sets `app_name`, `app_namespace` or any
-> `*_fqin` cannot be edited until they are removed — the API server refuses the
-> update, including unrelated edits to the same CR. An existing CR keeps
-> running; the operator ignores the fields and uses its own environment.
+> **Upgrading an existing install.** A Tackle CR that already sets `app_name`,
+> `app_namespace` or any `*_fqin` keeps working after the upgrade: the operator
+> ignores those fields and uses its own environment, and the CR can still be
+> edited as long as those values are left as they are. Changing one of them,
+> or adding one, is rejected. This relies on CRD validation ratcheting, which
+> is on by default from Kubernetes 1.30; on older clusters such a CR cannot be
+> edited until the fields are removed.
 >
-> Remove every one of them in a single patch — one rule rejects the CR while
-> *any* of them is present, so dropping them one at a time never gets past the
-> first request. A CR created by an older `make install-tackle` has five:
+> To remove them, use a single patch, and drop the lines for fields your CR
+> does not set (a JSON-patch `remove` of an absent field fails the whole
+> patch). A CR created by an older `make install-tackle` has these five:
 >
 > ```sh
 > kubectl patch tackle tackle --type json -p '[
@@ -313,9 +315,7 @@ If operator defaults need to be altered, the Tackle CR spec can be customized to
 > ]'
 > ```
 >
-> A JSON-patch `remove` fails if the field is absent, so drop the lines for
-> fields your CR does not set. Move any image overrides to `RELATED_IMAGE_*`
-> on the Subscription.
+> Move any image overrides to `RELATED_IMAGE_*` on the Subscription.
 >
 > Values in the CR spec are also no longer evaluated as Jinja templates, so a
 > setting containing `{{ ... }}` is now taken literally rather than rendered

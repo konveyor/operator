@@ -88,12 +88,36 @@ class CRDTest(unittest.TestCase):
 
     def test_sensitive_variables_are_declared_and_rejected(self):
         # CEL cannot see fields hidden behind x-kubernetes-preserve-unknown-fields,
-        # so each one has to be declared before a rule can reject it.
-        rules = " ".join(rule["rule"] for rule in self.spec["x-kubernetes-validations"])
+        # so each one has to be declared before a rule can reject it. The rule
+        # sits on the property itself, not on spec, so that validation
+        # ratcheting lets a value stored before the rule existed stay put
+        # unchanged; a rule on spec would make such a CR unwritable.
         for name in sorted(sensitive_names()):
             with self.subTest(variable=name):
                 self.assertIn(name, self.spec["properties"])
-                self.assertIn(f"!has(self.{name})", re.sub(r"\s+", "", rules).replace("&&", " && "))
+                rules = self.spec["properties"][name].get("x-kubernetes-validations", [])
+                self.assertIn("false", [r["rule"].strip() for r in rules])
+
+    def test_reserved_fields_are_not_rejected_at_the_spec_level(self):
+        rules = " ".join(r["rule"] for r in self.spec.get("x-kubernetes-validations", []))
+        for name in sorted(sensitive_names()):
+            with self.subTest(variable=name):
+                self.assertNotIn(f"self.{name}", rules)
+
+    def test_bundle_crd_keeps_the_rules(self):
+        # The bundle is generated from the helm CRD by operator-sdk, which drops
+        # fields its Kubernetes types don't know (optionalOldSelf, for one).
+        bundle = yaml.safe_load(
+            (ROOT / "bundle/manifests/tackle.konveyor.io_tackles.yaml").read_text()
+        )
+        spec = bundle["spec"]["versions"][0]["schema"]["openAPIV3Schema"]["properties"]["spec"]
+        self.assertEqual(spec.get("x-kubernetes-validations"), self.spec.get("x-kubernetes-validations"))
+        for name in sorted(sensitive_names()):
+            with self.subTest(variable=name):
+                self.assertEqual(
+                    spec["properties"][name].get("x-kubernetes-validations"),
+                    self.spec["properties"][name].get("x-kubernetes-validations"),
+                )
 
     def test_llm_base_url_accepts_in_cluster_endpoints(self):
         # http:// is allowed on purpose: in-cluster model servers (Ollama,

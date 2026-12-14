@@ -43,58 +43,184 @@ spec:
             # fields it does not know about ("Unknown data preserved in custom
             # resources via x-kubernetes-preserve-unknown-fields is not
             # accessible in CEL expressions"). The infrastructure variables below
-            # are therefore declared explicitly for the sole purpose of making
-            # them visible to the rule at the end of this block, which rejects
-            # them. They are additionally pinned in watches.yaml vars:, which is
-            # the authoritative control and also covers camelCase spellings that
-            # ansible-operator folds into these same snake_case names.
+            # are therefore declared explicitly so that each can carry a rule
+            # rejecting it. They are additionally pinned in watches.yaml vars:,
+            # which is the authoritative control and also covers camelCase
+            # spellings that ansible-operator folds into these same snake_case
+            # names.
+            #
+            # The rule sits on each property rather than on spec as a whole so
+            # that CRD validation ratcheting applies: a value stored before the
+            # rule existed is left alone while it stays unchanged, so the CR can
+            # still be written (status, labels, other settings) and reconciled,
+            # and the pin means the value is ignored. A single rule on spec is
+            # re-evaluated on every write, so after an upgrade such a CR could
+            # not be written at all. Setting, changing or adding a field is still
+            # rejected, on create and on update. A transition rule with
+            # optionalOldSelf would also work, but operator-sdk drops
+            # optionalOldSelf when it generates the bundle.
             properties:
               app_name:
                 type: string
+                x-kubernetes-validations:
+                - rule: "false"
+                  message: >-
+                    app_name is operator configuration, set through the operator's
+                    Deployment environment, and cannot be set on a Tackle CR.
               app_namespace:
                 type: string
+                x-kubernetes-validations:
+                - rule: "false"
+                  message: >-
+                    app_namespace is operator configuration, set through the operator's
+                    Deployment environment, and cannot be set on a Tackle CR.
               hub_image_fqin:
                 type: string
+                x-kubernetes-validations:
+                - rule: "false"
+                  message: >-
+                    hub_image_fqin is operator configuration, set through the operator's
+                    Deployment environment, and cannot be set on a Tackle CR.
               ui_image_fqin:
                 type: string
+                x-kubernetes-validations:
+                - rule: "false"
+                  message: >-
+                    ui_image_fqin is operator configuration, set through the operator's
+                    Deployment environment, and cannot be set on a Tackle CR.
               analyzer_fqin:
                 type: string
+                x-kubernetes-validations:
+                - rule: "false"
+                  message: >-
+                    analyzer_fqin is operator configuration, set through the operator's
+                    Deployment environment, and cannot be set on a Tackle CR.
               provider_c_sharp_image_fqin:
                 type: string
+                x-kubernetes-validations:
+                - rule: "false"
+                  message: >-
+                    provider_c_sharp_image_fqin is operator configuration, set through the operator's
+                    Deployment environment, and cannot be set on a Tackle CR.
               provider_go_image_fqin:
                 type: string
+                x-kubernetes-validations:
+                - rule: "false"
+                  message: >-
+                    provider_go_image_fqin is operator configuration, set through the operator's
+                    Deployment environment, and cannot be set on a Tackle CR.
               provider_python_image_fqin:
                 type: string
+                x-kubernetes-validations:
+                - rule: "false"
+                  message: >-
+                    provider_python_image_fqin is operator configuration, set through the operator's
+                    Deployment environment, and cannot be set on a Tackle CR.
               provider_nodejs_image_fqin:
                 type: string
+                x-kubernetes-validations:
+                - rule: "false"
+                  message: >-
+                    provider_nodejs_image_fqin is operator configuration, set through the operator's
+                    Deployment environment, and cannot be set on a Tackle CR.
               provider_java_image_fqin:
                 type: string
+                x-kubernetes-validations:
+                - rule: "false"
+                  message: >-
+                    provider_java_image_fqin is operator configuration, set through the operator's
+                    Deployment environment, and cannot be set on a Tackle CR.
               kantra_fqin:
                 type: string
+                x-kubernetes-validations:
+                - rule: "false"
+                  message: >-
+                    kantra_fqin is operator configuration, set through the operator's
+                    Deployment environment, and cannot be set on a Tackle CR.
               language_discovery_fqin:
                 type: string
+                x-kubernetes-validations:
+                - rule: "false"
+                  message: >-
+                    language_discovery_fqin is operator configuration, set through the operator's
+                    Deployment environment, and cannot be set on a Tackle CR.
               platform_fqin:
                 type: string
+                x-kubernetes-validations:
+                - rule: "false"
+                  message: >-
+                    platform_fqin is operator configuration, set through the operator's
+                    Deployment environment, and cannot be set on a Tackle CR.
               kai_fqin:
                 type: string
+                x-kubernetes-validations:
+                - rule: "false"
+                  message: >-
+                    kai_fqin is operator configuration, set through the operator's
+                    Deployment environment, and cannot be set on a Tackle CR.
               kai_database_image_fqin:
                 type: string
+                x-kubernetes-validations:
+                - rule: "false"
+                  message: >-
+                    kai_database_image_fqin is operator configuration, set through the operator's
+                    Deployment environment, and cannot be set on a Tackle CR.
               kai_llm_proxy_image_fqin:
                 type: string
+                x-kubernetes-validations:
+                - rule: "false"
+                  message: >-
+                    kai_llm_proxy_image_fqin is operator configuration, set through the operator's
+                    Deployment environment, and cannot be set on a Tackle CR.
               agentic_fqin:
                 type: string
+                x-kubernetes-validations:
+                - rule: "false"
+                  message: >-
+                    agentic_fqin is operator configuration, set through the operator's
+                    Deployment environment, and cannot be set on a Tackle CR.
               agentic_agent_base_fqin:
                 type: string
+                x-kubernetes-validations:
+                - rule: "false"
+                  message: >-
+                    agentic_agent_base_fqin is operator configuration, set through the operator's
+                    Deployment environment, and cannot be set on a Tackle CR.
               agentic_agent_go_fqin:
                 type: string
+                x-kubernetes-validations:
+                - rule: "false"
+                  message: >-
+                    agentic_agent_go_fqin is operator configuration, set through the operator's
+                    Deployment environment, and cannot be set on a Tackle CR.
               agentic_agent_java_fqin:
                 type: string
+                x-kubernetes-validations:
+                - rule: "false"
+                  message: >-
+                    agentic_agent_java_fqin is operator configuration, set through the operator's
+                    Deployment environment, and cannot be set on a Tackle CR.
               agentic_agent_csharp_fqin:
                 type: string
+                x-kubernetes-validations:
+                - rule: "false"
+                  message: >-
+                    agentic_agent_csharp_fqin is operator configuration, set through the operator's
+                    Deployment environment, and cannot be set on a Tackle CR.
               agentic_agent_nodejs_fqin:
                 type: string
+                x-kubernetes-validations:
+                - rule: "false"
+                  message: >-
+                    agentic_agent_nodejs_fqin is operator configuration, set through the operator's
+                    Deployment environment, and cannot be set on a Tackle CR.
               agentic_skills_fqin:
                 type: string
+                x-kubernetes-validations:
+                - rule: "false"
+                  message: >-
+                    agentic_skills_fqin is operator configuration, set through the operator's
+                    Deployment environment, and cannot be set on a Tackle CR.
               kai_llm_baseurl:
                 description: |-
                   Base URL of the LLM service used by the Kai solution server
@@ -107,25 +233,6 @@ spec:
                   YAML scalar this is rendered into.
                 type: string
                 pattern: '^https?://[-A-Za-z0-9._~:/?#\[\]@!$&()*+,;=%]+$'
-            x-kubernetes-validations:
-            - message: >-
-                app_name, app_namespace and the *_fqin image variables are
-                operator configuration, not CR configuration: they are supplied
-                to the operator through its Deployment environment and cannot be
-                set on a Tackle CR.
-              rule: >-
-                !has(self.app_name) && !has(self.app_namespace) &&
-                !has(self.hub_image_fqin) && !has(self.ui_image_fqin) &&
-                !has(self.analyzer_fqin) && !has(self.provider_c_sharp_image_fqin) &&
-                !has(self.provider_go_image_fqin) && !has(self.provider_python_image_fqin) &&
-                !has(self.provider_nodejs_image_fqin) && !has(self.provider_java_image_fqin) &&
-                !has(self.kantra_fqin) && !has(self.language_discovery_fqin) &&
-                !has(self.platform_fqin) && !has(self.kai_fqin) &&
-                !has(self.kai_database_image_fqin) && !has(self.kai_llm_proxy_image_fqin) &&
-                !has(self.agentic_fqin) && !has(self.agentic_agent_base_fqin) &&
-                !has(self.agentic_agent_go_fqin) && !has(self.agentic_agent_java_fqin) &&
-                !has(self.agentic_agent_csharp_fqin) && !has(self.agentic_agent_nodejs_fqin) &&
-                !has(self.agentic_skills_fqin)
           status:
             description: Status defines the observed state of the resource.
             type: object
