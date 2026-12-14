@@ -99,6 +99,12 @@ def base_vars(**overrides):
                                       "name": "tackle"},
             # Set by tasks/main.yml at run time from cluster state, not from
             # the CR; plausible literals are enough for these tests.
+            # Defaults whose value is itself a Jinja expression resolve to a
+            # placeholder above, which would hide the real type of the field.
+            # The numeric ones are given their actual values so the rendered
+            # manifest is type-accurate.
+            "hub_port": "8080",
+            "ui_port": "8080",
             "hub_uid": 1001,
             "hub_aes_passphrase_b64": "cGFzc3BocmFzZQ==",
             "hub_addon_token_b64": "dG9rZW4=",

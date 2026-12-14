@@ -76,11 +76,11 @@ class InjectionTest(unittest.TestCase):
                          STRUCTURAL_PAYLOAD)
 
     def test_numeric_fields_stay_numeric(self):
-        # A field whose value is a number is serialised as one, so a payload
-        # cannot reach the manifest through it at all.
-        container = self.hub(hub_container_limits_cpu=STRUCTURAL_PAYLOAD)
+        # A field the cluster needs as a number is serialised as one, so a
+        # payload cannot reach the manifest through it at all.
+        container = self.hub(hub_port=STRUCTURAL_PAYLOAD)
         self.assertEqual(container["image"], PINNED_IMAGE)
-        self.assertIsInstance(container["resources"]["limits"]["cpu"], int)
+        self.assertIsInstance(container["ports"][0]["containerPort"], int)
 
     def test_quote_payload_cannot_escape_a_quoted_field(self):
         container = self.hub(image_pull_policy=QUOTE_BREAKOUT_PAYLOAD)
@@ -140,6 +140,94 @@ class InjectionTest(unittest.TestCase):
             "serviceaccounts.openshift.io/oauth-redirectreference.primary"])
         self.assertEqual(set(annotation), {"kind", "apiVersion", "reference"})
         self.assertEqual(annotation["reference"]["name"], evil)
+
+
+class FieldTypeTest(unittest.TestCase):
+    """Serialising a value must not change the type the field needs.
+
+    Picking the filter from what the value happens to look like is not good
+    enough: every *_cpu default is a string, but the ones that default to "1"
+    look like integers, and converting them breaks a "500m" or "1.5" override
+    -- silently, and asymmetrically, since the matching request default of
+    "500m" is untouched and a limit below its request is rejected outright.
+    The filter follows the Kubernetes field instead.
+    """
+
+    # IntOrString counts as integer here: these all render port numbers, and a
+    # string targetPort means a *named* port rather than that number.
+    INTEGER_FIELDS = {"replicas", "port", "targetPort", "containerPort",
+                      "number", "runAsUser", "fsGroup", "nodePort", "hostPort"}
+    QUANTITY_FIELDS = {"cpu", "memory", "storage", "ephemeral-storage"}
+
+    SITE = re.compile(
+        r'^\s*(?:-\s+)?(?P<key>[A-Za-z_][\w./-]*):\s*\{\{\s*(?P<expr>.+?)\s*\}\}\s*$')
+
+    def test_every_numeric_and_quantity_field_uses_the_right_filter(self):
+        wrong = []
+        for path in render.role_templates():
+            rel = path.relative_to(render.TEMPLATES).as_posix()
+            for number, line in enumerate(path.read_text().splitlines(), 1):
+                match = self.SITE.match(line)
+                if not match:
+                    continue
+                key = match["key"]
+                if key in self.INTEGER_FIELDS:
+                    want = "| int | to_json"
+                elif key in self.QUANTITY_FIELDS:
+                    want = "| string | to_json"
+                else:
+                    continue
+                if want not in match["expr"]:
+                    wrong.append(f"{rel}:{number} {key} wants '{want}'")
+        self.assertEqual(wrong, [], "\n".join(wrong))
+
+    def test_rendered_ports_are_integers(self):
+        for template, path in (
+            ("service-hub.yml.j2", ("spec", "ports")),
+            ("service-ui.yml.j2", ("spec", "ports")),
+        ):
+            obj = render.render(template)
+            for port in obj["spec"]["ports"]:
+                with self.subTest(template=template, port=port.get("name")):
+                    self.assertIsInstance(port["port"], int)
+                    self.assertIsInstance(port["targetPort"], int)
+        for template, kind in (("deployment-hub.yml.j2", "Deployment"),
+                               ("deployment-ui.yml.j2", "Deployment")):
+            for container in containers(render.render(template), kind):
+                for port in container.get("ports", []):
+                    with self.subTest(template=template):
+                        self.assertIsInstance(port["containerPort"], int)
+
+    def test_rendered_replicas_are_integers(self):
+        for template in ("deployment-hub.yml.j2", "deployment-ui.yml.j2"):
+            rendered = render.render(template)
+            docs = rendered if isinstance(rendered, list) else [rendered]
+            deployments = [d for d in docs if d.get("kind") == "Deployment"]
+            self.assertTrue(deployments, template)
+            for doc in deployments:
+                with self.subTest(template=template):
+                    self.assertIsInstance(doc["spec"]["replicas"], int)
+
+    def test_millicore_and_fractional_cpu_survive(self):
+        # The failure this guards: a "500m" limit converted to 0 while the
+        # request default stays "500m", which the API server rejects.
+        for value in ("500m", "1.5", "1"):
+            with self.subTest(value=value):
+                container = containers(render.render(
+                    "deployment-hub.yml.j2",
+                    hub_container_limits_cpu=value))[0]
+                self.assertEqual(container["resources"]["limits"]["cpu"], value)
+
+    def test_addon_and_provider_cpu_quantities_survive(self):
+        for template, variable in (
+            ("customresource-addon.yml.j2", "analyzer_container_limits_cpu"),
+            ("customresource-extension.yml.j2",
+             "provider_java_container_requests_cpu"),
+        ):
+            with self.subTest(template=template):
+                rendered = render.render_text(template, **{variable: "500m"})
+                self.assertIn('cpu: "500m"', rendered)
+                self.assertNotIn("cpu: 0", rendered)
 
 
 class SerialisationTest(unittest.TestCase):

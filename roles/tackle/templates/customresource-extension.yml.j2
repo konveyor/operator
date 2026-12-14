@@ -30,10 +30,10 @@ spec:
         -Dorg.eclipse.jdt.ls.log.level=ALL
     resources:
       limits:
-        cpu: {{ provider_java_container_limits_cpu | int | to_json }}
+        cpu: {{ provider_java_container_limits_cpu | string | to_json }}
         memory: {{ provider_java_container_limits_memory | string | to_json }}
       requests:
-        cpu: {{ provider_java_container_requests_cpu | int | to_json }}
+        cpu: {{ provider_java_container_requests_cpu | string | to_json }}
         memory: {{ provider_java_container_requests_memory | string | to_json }}
   metadata:
     resources:
@@ -88,10 +88,10 @@ spec:
       value: ${seq:8000}
     resources:
       limits:
-        cpu: {{ provider_go_container_limits_cpu | int | to_json }}
+        cpu: {{ provider_go_container_limits_cpu | string | to_json }}
         memory: {{ provider_go_container_limits_memory | string | to_json }}
       requests:
-        cpu: {{ provider_go_container_requests_cpu | int | to_json }}
+        cpu: {{ provider_go_container_requests_cpu | string | to_json }}
         memory: {{ provider_go_container_requests_memory | string | to_json }}
   metadata:
     provider:
@@ -126,10 +126,10 @@ spec:
       value: ${seq:8000}
     resources:
       limits:
-        cpu: {{ provider_python_container_limits_cpu | int | to_json }}
+        cpu: {{ provider_python_container_limits_cpu | string | to_json }}
         memory: {{ provider_python_container_limits_memory | string | to_json }}
       requests:
-        cpu: {{ provider_python_container_requests_cpu | int | to_json }}
+        cpu: {{ provider_python_container_requests_cpu | string | to_json }}
         memory: {{ provider_python_container_requests_memory | string | to_json }}
   metadata:
     provider:
@@ -169,10 +169,10 @@ spec:
       value: ${seq:8000}
     resources:
       limits:
-        cpu: {{ provider_nodejs_container_limits_cpu | int | to_json }}
+        cpu: {{ provider_nodejs_container_limits_cpu | string | to_json }}
         memory: {{ provider_nodejs_container_limits_memory | string | to_json }}
       requests:
-        cpu: {{ provider_nodejs_container_requests_cpu | int | to_json }}
+        cpu: {{ provider_nodejs_container_requests_cpu | string | to_json }}
         memory: {{ provider_nodejs_container_requests_memory | string | to_json }}
   metadata:
     provider:
@@ -212,10 +212,10 @@ spec:
       value: ${seq:8000}
     resources:
       limits:
-        cpu: {{ provider_c_sharp_container_limits_cpu | int | to_json }}
+        cpu: {{ provider_c_sharp_container_limits_cpu | string | to_json }}
         memory: {{ provider_c_sharp_container_limits_memory | string | to_json }}
       requests:
-        cpu: {{ provider_c_sharp_container_requests_cpu | int | to_json }}
+        cpu: {{ provider_c_sharp_container_requests_cpu | string | to_json }}
         memory: {{ provider_c_sharp_container_requests_memory | string | to_json }}
   metadata:
     provider:

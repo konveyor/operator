@@ -15,8 +15,8 @@ metadata:
 spec:
   ports:
     - name: ui
-      port: {{ ui_port | string | to_json }}
-      targetPort: {{ ui_port | string | to_json }}
+      port: {{ ui_port | int | to_json }}
+      targetPort: {{ ui_port | int | to_json }}
       protocol: TCP
   selector:
     app.kubernetes.io/name: {{ ui_service_name | string | to_json }}

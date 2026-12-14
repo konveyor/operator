@@ -19,6 +19,42 @@
     quiet: true
   when: ansible_operator_meta is defined
 
+# The configured provider API key is sent to whatever host ends up as the LLM
+# base URL, so the URL is checked here rather than only in the CRD. The schema
+# can only constrain kai_llm_baseurl itself; kai_llm_model_specific_kwargs is
+# a documented pass-through whose contents go to the model unexamined, and a
+# base_url in there would reach the model init without ever touching the
+# validated field. This runs whatever route the value arrived by.
+- name: "Assert the LLM base URL is a plain http(s) URL"
+  ansible.builtin.assert:
+    that:
+      - kai_llm_baseurl is match(llm_baseurl_pattern)
+    fail_msg: >-
+      kai_llm_baseurl ({{ kai_llm_baseurl }}) must be an http:// or https://
+      URL containing no characters that could terminate the YAML scalar it is
+      rendered into.
+    quiet: true
+  vars:
+    llm_baseurl_pattern: '^https?://[-A-Za-z0-9._~:/?#\[\]@!$&()*+,;=%]+$'
+  when: (kai_llm_baseurl | default('', true) | string | length) > 0
+
+- name: "Assert no base URL is smuggled through the model kwargs"
+  ansible.builtin.assert:
+    that:
+      # dict2items raises on a non-mapping, so the type is checked first and
+      # the two conditions are kept in this order: assert evaluates them in
+      # sequence and stops at the first failure.
+      - kai_llm_model_specific_kwargs is mapping
+      - kai_llm_model_specific_kwargs | dict2items | map(attribute='key')
+        | map('lower') | select('search', 'base_?(url|uri)')
+        | list | length == 0
+    fail_msg: >-
+      kai_llm_model_specific_kwargs must be a mapping and must not carry a
+      base URL; set kai_llm_baseurl instead, which is validated. Got
+      {{ kai_llm_model_specific_kwargs }}.
+    quiet: true
+  when: kai_llm_model_specific_kwargs is defined
+
 - name: Gather available apis
   kubernetes.core.k8s_cluster_info:
   register: cluster_info

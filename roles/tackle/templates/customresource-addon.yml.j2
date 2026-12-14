@@ -16,10 +16,10 @@ spec:
     imagePullPolicy: {{ image_pull_policy | string | to_json }}
     resources:
       limits:
-        cpu: {{ analyzer_container_limits_cpu | int | to_json }}
+        cpu: {{ analyzer_container_limits_cpu | string | to_json }}
         memory: {{ analyzer_container_limits_memory | string | to_json }}
       requests:
-        cpu: {{ analyzer_container_requests_cpu | int | to_json }}
+        cpu: {{ analyzer_container_requests_cpu | string | to_json }}
         memory: {{ analyzer_container_requests_memory | string | to_json }}
 
 ---
@@ -64,9 +64,9 @@ spec:
     imagePullPolicy: {{ image_pull_policy | string | to_json }}
     resources:
       limits:
-        cpu: {{ platform_container_limits_cpu | int | to_json }}
+        cpu: {{ platform_container_limits_cpu | string | to_json }}
         memory: {{ platform_container_limits_memory | string | to_json }}
       requests:
-        cpu: {{ platform_container_requests_cpu | int | to_json }}
+        cpu: {{ platform_container_requests_cpu | string | to_json }}
         memory: {{ platform_container_requests_memory | string | to_json }}
 

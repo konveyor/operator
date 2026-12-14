@@ -97,7 +97,7 @@ install_operator() {
 
   # If on MacOS, need to install `brew install coreutils` to get `timeout`
   timeout 600s bash -c 'until kubectl get customresourcedefinitions.apiextensions.k8s.io tackles.tackle.konveyor.io; do sleep 30; done' \
-  || kubectl get subscription --namespace ${NAMESPACE} -o yaml konveyor-operator # Print subscription details when timed out
+  || kubectl get subscriptions.operators.coreos.com --namespace ${NAMESPACE} -o yaml # Print subscription details when timed out
 }
 
 kubectl get customresourcedefinitions.apiextensions.k8s.io clusterserviceversions.operators.coreos.com || operator-sdk olm install --version ${OLM_VERSION}
@@ -113,7 +113,26 @@ kubectl get customresourcedefinitions.apiextensions.k8s.io tackles.tackle.konvey
 # Subscription instead, which is the supported OLM way to add environment to
 # the operator Deployment; OLM rolls the Deployment out again with them.
 configure_operator_images() {
-  kubectl patch subscription konveyor-operator \
+  # operator-sdk run bundle derives the Subscription name from the CSV, so it
+  # is not a fixed string -- for this bundle it is konveyor-operator-v99-0-0-sub.
+  # Look it up rather than guessing, or the patch 404s and the ERR trap exits
+  # before the Tackle CR is ever created.
+  # Matched on the package (spec.name) rather than on the object name, which
+  # the CSV version is folded into.
+  local subscription
+  subscription=$(kubectl get subscriptions.operators.coreos.com \
+    --namespace "${NAMESPACE}" \
+    -o jsonpath='{range .items[?(@.spec.name=="konveyor-operator")]}{.metadata.name}{"\n"}{end}' \
+    | head -1)
+  if [ -z "${subscription}" ]; then
+    echo "no konveyor-operator Subscription in ${NAMESPACE}:" \
+         "cannot configure operator images" >&2
+    kubectl get subscriptions.operators.coreos.com --namespace "${NAMESPACE}" >&2 || true
+    return 1
+  fi
+  echo "Configuring operator images on Subscription ${subscription}"
+
+  kubectl patch subscriptions.operators.coreos.com "${subscription}" \
     --namespace "${NAMESPACE}" \
     --type merge \
     --patch "$(cat <<EOF
@@ -132,6 +151,31 @@ spec:
       value: "${C_SHARP_PROVIDER_IMAGE}"
 EOF
 )"
+
+  # OLM propagates the Subscription config into the Deployment asynchronously.
+  # Waiting on the rollout alone would pass immediately against the old, still
+  # ready Deployment, and the install would quietly use the old images, so
+  # wait for the environment to actually arrive first.
+  echo "Waiting for the operator Deployment to pick up the image environment..."
+  local deadline=$((SECONDS + 300))
+  local env_values missing image
+  while :; do
+    env_values=$(kubectl get deployment/tackle-operator --namespace "${NAMESPACE}" \
+      -o jsonpath='{range .spec.template.spec.containers[0].env[*]}{.value}{"\n"}{end}' \
+      2>/dev/null || true)
+    missing=0
+    for image in "${HUB_IMAGE}" "${UI_IMAGE}" "${ADDON_ANALYZER_IMAGE}" \
+                 "${JAVA_PROVIDER_IMAGE}" "${C_SHARP_PROVIDER_IMAGE}"; do
+      grep -qxF "${image}" <<<"${env_values}" || missing=1
+    done
+    [ "${missing}" -eq 0 ] && break
+    if [ "${SECONDS}" -ge "${deadline}" ]; then
+      echo "operator Deployment did not pick up the image environment" >&2
+      return 1
+    fi
+    sleep 5
+  done
+
   kubectl rollout status -w deployment/tackle-operator \
     --namespace "${NAMESPACE}" --timeout=300s
 }

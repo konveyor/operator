@@ -297,10 +297,25 @@ If operator defaults need to be altered, the Tackle CR spec can be customized to
 > ignored, so a Tackle CR that already sets `app_name`, `app_namespace` or any
 > `*_fqin` cannot be edited until they are removed — the API server refuses the
 > update, including unrelated edits to the same CR. An existing CR keeps
-> running; the operator ignores the fields and uses its own environment. Remove
-> them with `kubectl patch tackle tackle --type json -p
-> '[{"op":"remove","path":"/spec/hub_image_fqin"}]'` (repeat per field), and
-> move any image overrides to `RELATED_IMAGE_*` on the Subscription.
+> running; the operator ignores the fields and uses its own environment.
+>
+> Remove every one of them in a single patch — one rule rejects the CR while
+> *any* of them is present, so dropping them one at a time never gets past the
+> first request. A CR created by an older `make install-tackle` has five:
+>
+> ```sh
+> kubectl patch tackle tackle --type json -p '[
+>   {"op":"remove","path":"/spec/hub_image_fqin"},
+>   {"op":"remove","path":"/spec/ui_image_fqin"},
+>   {"op":"remove","path":"/spec/analyzer_fqin"},
+>   {"op":"remove","path":"/spec/provider_java_image_fqin"},
+>   {"op":"remove","path":"/spec/provider_c_sharp_image_fqin"}
+> ]'
+> ```
+>
+> A JSON-patch `remove` fails if the field is absent, so drop the lines for
+> fields your CR does not set. Move any image overrides to `RELATED_IMAGE_*`
+> on the Subscription.
 >
 > Values in the CR spec are also no longer evaluated as Jinja templates, so a
 > setting containing `{{ ... }}` is now taken literally rather than rendered

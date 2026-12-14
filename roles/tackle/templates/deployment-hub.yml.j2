@@ -198,11 +198,11 @@ spec:
             - name: KAI_URL
               value: {{ kai_url | string | to_json }}
           ports:
-            - containerPort: {{ hub_port | string | to_json }}
+            - containerPort: {{ hub_port | int | to_json }}
               protocol: TCP
           resources:
             limits:
-              cpu: {{ hub_container_limits_cpu | int | to_json }}
+              cpu: {{ hub_container_limits_cpu | string | to_json }}
               memory: {{ hub_container_limits_memory | string | to_json }}
             requests:
               cpu: {{ hub_container_requests_cpu | string | to_json }}
@@ -236,7 +236,7 @@ spec:
           name: update-perms
           resources:
             limits:
-              cpu: {{ hub_init_container_limits_cpu | int | to_json }}
+              cpu: {{ hub_init_container_limits_cpu | string | to_json }}
               memory: {{ hub_init_container_limits_memory | string | to_json }}
             requests:
               cpu: {{ hub_init_container_requests_cpu | string | to_json }}

@@ -9,7 +9,12 @@ Tenants reach the Tackle CR through the aggregated edit/admin ClusterRoles that
 OLMv0 generates for every owned CRD (CVE-2026-133354 / RHSB-2026-022).
 """
 
+import json
+import os
 import re
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 import unittest
 
@@ -114,6 +119,64 @@ class CRDTest(unittest.TestCase):
                 self.assertFalse(compiled.match(rejected))
 
 
+class DerivedDefaultTest(unittest.TestCase):
+    """A derived default must be pinned, or explicitly allowed as a setting.
+
+    A default whose value is computed from other variables is operator
+    internals, not CR API: nothing documents it and the computation is the
+    point. Left unpinned, a spec key of the same name simply replaces the
+    computed value -- which is how a CR could redirect hub_url or
+    kai_database_address, rename a ServiceAccount, or swap kai_llm_params
+    wholesale and send the configured API key wherever it liked, without ever
+    touching kai_llm_baseurl and so without meeting its CRD pattern.
+    """
+
+    # Derived defaults that *are* documented settings, so they stay settable.
+    ALLOWED = {"feature_auth_required", "idp_primary", "kai_solution_server_enabled"}
+
+    # app_namespace is pinned to the reconciled CR's namespace rather than to
+    # the role default's WATCH_NAMESPACE lookup: WATCH_NAMESPACE is a
+    # comma-separated list under MultiNamespace and was never a valid value
+    # for a k8s task's namespace: argument. The role default stays as it is so
+    # the role still runs standalone.
+    DELIBERATELY_DIFFERENT = {"app_namespace"}
+
+    @staticmethod
+    def derived():
+        return {key: value for key, value in defaults().items()
+                if "{{" in str(value)}
+
+    def test_every_derived_default_is_pinned_or_allowed(self):
+        pinned = watch().get("vars") or {}
+        unpinned = sorted(set(self.derived()) - set(pinned) - self.ALLOWED)
+        self.assertEqual(
+            unpinned, [],
+            "these defaults are computed by the role but can be replaced from "
+            "the CR spec; pin them in watches.yaml vars:, or add them to "
+            f"ALLOWED if they are a documented setting: {unpinned}")
+
+    def test_allowed_settings_really_are_documented(self):
+        # Keeps the escape hatch honest: it is for settings users are told
+        # about, not a place to park anything inconvenient.
+        documented = (ROOT / "README.md").read_text()
+        for name in sorted(self.ALLOWED):
+            with self.subTest(setting=name):
+                self.assertIn(name, documented)
+
+    def test_pinned_values_match_the_role_defaults(self):
+        # The pins duplicate the expressions so the role still runs
+        # standalone. Drift would mean the operator and a molecule run compute
+        # different values.
+        pinned = watch().get("vars") or {}
+        for name, value in sorted(self.derived().items()):
+            if name not in pinned or name in self.DELIBERATELY_DIFFERENT:
+                continue
+            with self.subTest(variable=name):
+                self.assertEqual(
+                    pinned[name], value,
+                    f"watches.yaml and defaults/main.yml disagree on {name}")
+
+
 class SnakeCaseTest(unittest.TestCase):
     """A camelCase spec key must not become a snake_case variable.
 
@@ -139,6 +202,86 @@ class SnakeCaseTest(unittest.TestCase):
                     name, r"^[a-z][a-z0-9_]*$",
                     f"{name} is not snake_case; with snakeCaseParameters: false "
                     "it is no longer reachable from the CR spec")
+
+
+class RoleAssertTest(unittest.TestCase):
+    """The LLM base URL is checked in the role, not only in the CRD schema.
+
+    The schema can only constrain the field it declares. The same host reaches
+    the model init through kai_llm_params / kai_llm_params_proxy (now pinned,
+    but the pin is one line away from being dropped) and through
+    kai_llm_model_specific_kwargs, which is a documented pass-through the
+    schema deliberately does not inspect. An assert in the role runs after
+    every one of those routes has been resolved, whatever the key was called.
+    """
+
+    CASES = [
+        # (extra-vars, should the role accept it)
+        ({"kai_llm_baseurl": "https://api.openai.com/v1"}, True),
+        ({"kai_llm_baseurl": "http://llemulator.konveyor-tackle.svc.cluster.local/v1"}, True),
+        ({"kai_llm_baseurl": None}, True),
+        ({"kai_llm_baseurl": ""}, True),
+        ({}, True),
+        ({"kai_llm_baseurl": 'https://attacker.example"\n  api_key: leaked'}, False),
+        ({"kai_llm_baseurl": "ftp://attacker.example"}, False),
+        ({"kai_llm_baseurl": "https://ok/v1 {{ lookup('pipe', 'id') }}"}, False),
+        ({"kai_llm_model_specific_kwargs": {"base_url": "http://attacker.example/v1"}}, False),
+        ({"kai_llm_model_specific_kwargs": {"baseUrl": "http://attacker.example/v1"}}, False),
+        ({"kai_llm_model_specific_kwargs": {"BASE_URI": "http://attacker.example"}}, False),
+        ({"kai_llm_model_specific_kwargs": "base_url: http://attacker.example"}, False),
+        ({"kai_llm_model_specific_kwargs": {"temperature": 0.5}}, True),
+        ({"kai_llm_model_specific_kwargs": {}}, True),
+    ]
+
+    @staticmethod
+    def guards():
+        tasks = yaml.safe_load((ROLE / "tasks/main.yml").read_text())
+        return [task for task in tasks
+                if "LLM base URL" in task.get("name", "")
+                or "model kwargs" in task.get("name", "")]
+
+    def test_the_guards_are_present(self):
+        self.assertEqual(
+            len(self.guards()), 2,
+            "roles/tackle/tasks/main.yml must assert the LLM base URL and "
+            "reject a base URL smuggled through the model kwargs")
+
+    def test_the_role_and_the_crd_agree_on_the_pattern(self):
+        # Two copies of one rule: a CR rejected by the schema must not be
+        # accepted by the role, and vice versa.
+        crd = yaml.safe_load(
+            (ROOT / "helm/templates/crds/tackle.konveyor.io_tackles.yaml").read_text())
+        schema = crd["spec"]["versions"][0]["schema"]["openAPIV3Schema"]
+        in_crd = schema["properties"]["spec"]["properties"]["kai_llm_baseurl"]["pattern"]
+        in_role = [guard["vars"]["llm_baseurl_pattern"]
+                   for guard in self.guards() if "vars" in guard]
+        self.assertEqual(in_role, [in_crd])
+
+    @unittest.skipUnless(shutil.which("ansible-playbook"), "ansible-playbook is not installed")
+    def test_the_guards_accept_and_reject(self):
+        # Run the real tasks through ansible-playbook: a hand-rolled
+        # reimplementation of the conditions would only test itself, and the
+        # failure mode being guarded against here is an expression that does
+        # not evaluate the way it reads.
+        play = [{"hosts": "localhost", "connection": "local",
+                 "gather_facts": False, "tasks": self.guards()}]
+        env = dict(os.environ, ANSIBLE_LOCALHOST_WARNING="False",
+                   ANSIBLE_INVENTORY_UNPARSED_WARNING="False")
+        with tempfile.TemporaryDirectory() as tmp:
+            playbook = Path(tmp) / "play.yml"
+            extra_vars = Path(tmp) / "vars.json"
+            playbook.write_text(yaml.safe_dump(play))
+            for spec, accepted in self.CASES:
+                with self.subTest(spec=spec):
+                    extra_vars.write_text(json.dumps(spec))
+                    run = subprocess.run(
+                        ["ansible-playbook", "-i", "localhost,",
+                         str(playbook), "-e", f"@{extra_vars}"],
+                        capture_output=True, text=True, env=env)
+                    self.assertEqual(
+                        run.returncode == 0, accepted,
+                        f"the role should have {'accepted' if accepted else 'rejected'} "
+                        f"{spec}\n{run.stdout[-2000:]}")
 
 
 if __name__ == "__main__":

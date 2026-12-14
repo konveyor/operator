@@ -74,7 +74,7 @@ spec:
             - name: RWX_SUPPORTED
               value: {{ rwx_supported | string | lower | string | to_json }}
           ports:
-            - containerPort: {{ ui_port | string | to_json }}
+            - containerPort: {{ ui_port | int | to_json }}
               protocol: TCP
           resources:
             limits:
@@ -86,7 +86,7 @@ spec:
           livenessProbe:
             httpGet:
               path: /
-              port: {{ ui_port | string | to_json }}
+              port: {{ ui_port | int | to_json }}
               scheme: {{ ui_proto|upper | string | to_json }}
             initialDelaySeconds: 30
             timeoutSeconds: 5
@@ -96,7 +96,7 @@ spec:
           readinessProbe:
             httpGet:
               path: /
-              port: {{ ui_port | string | to_json }}
+              port: {{ ui_port | int | to_json }}
               scheme: {{ ui_proto|upper | string | to_json }}
             initialDelaySeconds: 5
             timeoutSeconds: 3

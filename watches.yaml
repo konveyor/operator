@@ -76,4 +76,89 @@
     agentic_agent_csharp_fqin: "{{ lookup('env', 'RELATED_IMAGE_AGENT_CSHARP') }}"
     agentic_agent_nodejs_fqin: "{{ lookup('env', 'RELATED_IMAGE_AGENT_NODEJS') }}"
     agentic_skills_fqin: "{{ lookup('env', 'RELATED_IMAGE_AGENT_SKILLS') }}"
+    # Derived values. Every one of these is computed from the settings above
+    # or from the operator's own environment, so none is a CR setting -- but
+    # until they were pinned a spec key of the same name replaced the computed
+    # value. That is how a CR could redirect a URL (hub_url, kai_url,
+    # kai_database_address), rename a ServiceAccount (hub_serviceaccount_name,
+    # hub_task_sa), or hand the configured LLM API key to a host of its own
+    # choosing by replacing kai_llm_params wholesale -- which goes round the
+    # kai_llm_baseurl pattern in the CRD, since that field is then never read.
+    # roles/tackle/defaults/main.yml keeps its own copies so the role still
+    # runs standalone; test_spec_injection.py fails if the two drift apart, or
+    # if a derived default is added without being pinned or allowlisted.
+    agentic_metrics_bind_address: '{{ '':8443'' if agentic_metrics_enabled | bool else ''0'' }}'
+    analyzer_service_name: '{{ app_name }}-{{ analyzer_name }}-{{ analyzer_component_name }}'
+    app_profile: '{{ lookup(''env'', ''PROFILE'') }}'
+    app_version: '{{ lookup(''env'', ''VERSION'') }}'
+    cache_data_volume_claim_name: '{{ app_name }}-{{ cache_name }}-volume-claim'
+    cache_data_volume_name: '{{ app_name }}-{{ cache_name }}-data'
+    http_proxy: '{{ lookup(''env'', ''HTTP_PROXY'') }}'
+    https_proxy: '{{ lookup(''env'', ''HTTPS_PROXY'') }}'
+    hub_bucket_volume_claim_name: '{{ hub_service_name }}-bucket-volume-claim'
+    hub_bucket_volume_name: '{{ hub_service_name }}-bucket'
+    hub_container_name: '{{ hub_service_name }}'
+    hub_database_volume_claim_name: '{{ hub_service_name }}-database-volume-claim'
+    hub_database_volume_name: '{{ hub_service_name }}-database'
+    hub_deployment_name: '{{ hub_service_name }}'
+    hub_port: '{{ ''8443'' if hub_tls_enabled | bool else ''8080'' }}'
+    hub_proto: '{{ ''https'' if hub_tls_enabled | bool else ''http'' }}'
+    hub_secret_name: '{{ hub_service_name }}'
+    hub_service_name: '{{ app_name }}-{{ hub_component_name }}'
+    hub_serviceaccount_name: '{{ app_name }}-hub'
+    hub_task_sa: '{{ app_name }}-hub'
+    hub_tls_secret_name: '{{ hub_service_name }}-serving-cert'
+    hub_url: '{{ hub_proto }}://{{ hub_service_name }}.{{ app_namespace }}.svc:{{ hub_port }}'
+    kai_database_address: kai-db.{{ app_namespace }}.svc
+    kai_database_volume_claim_name: '{{ hub_service_name }}-kai-database-volume-claim'
+    kai_llm_params:
+      model: '{{ kai_llm_model }}'
+      model_provider: '{{ kai_llm_provider }}'
+      configurable_fields:
+        temperature: '{{ kai_llm_temperature }}'
+        max_tokens: '{{ kai_llm_max_tokens }}'
+        max_retries: '{{ kai_llm_max_retries }}'
+        base_url: '{{ kai_llm_baseurl }}'
+        kwargs: '{{ kai_llm_model_specific_kwargs }}'
+    kai_llm_params_proxy:
+      model: '{{ kai_llm_proxy_provider_id }}/{{ kai_llm_proxy_model_id }}'
+      model_provider: openai_api
+      configurable_fields:
+        temperature: '{{ kai_llm_temperature }}'
+        max_tokens: '{{ kai_llm_max_tokens }}'
+        max_retries: '{{ kai_llm_max_retries }}'
+        base_url: http://llm-proxy.{{ app_namespace }}.svc.cluster.local:8321/v1
+        kwargs: '{{ kai_llm_model_specific_kwargs }}'
+    kai_llm_proxy_api_key_env: '{{ kai_llm_proxy_api_key_env_map[kai_llm_provider] | default(kai_llm_provider | upper + ''_API_KEY'') if kai_llm_provider else ''OPENAI_API_KEY'' }}'
+    kai_llm_proxy_internal_url: http://llm-proxy.{{ app_namespace }}.svc:8321
+    kai_llm_proxy_model_id: '{{ kai_llm_model if (not kai_llm_model) or kai_llm_model.startswith(kai_llm_proxy_model_prefix) else kai_llm_proxy_model_prefix + kai_llm_model }}'
+    kai_llm_proxy_model_prefix: '{{ kai_llm_proxy_model_prefix_map[kai_llm_provider] | default('''') }}'
+    kai_llm_proxy_provider_id: '{{ kai_llm_provider }}'
+    kai_llm_proxy_provider_type: '{{ kai_llm_proxy_provider_type_map[kai_llm_provider] | default(''remote::'' + kai_llm_provider) if kai_llm_provider else ''remote::openai'' }}'
+    kai_service_name: '{{ kai_component_name }}'
+    kai_url: http://{{ kai_service_name }}.{{ app_namespace }}.svc:8000
+    language_discovery_service_name: '{{ app_name }}-{{ language_discovery_name }}-{{ language_discovery_component_name }}'
+    no_proxy: '{{ lookup(''env'', ''NO_PROXY'') }}'
+    pathfinder_database_data_volume_claim_name: '{{ pathfinder_database_service_name }}-volume-claim'
+    pathfinder_database_deployment_name: '{{ pathfinder_database_service_name }}'
+    pathfinder_database_secret_name: '{{ pathfinder_database_service_name }}'
+    pathfinder_database_service_name: '{{ app_name }}-{{ pathfinder_database_name }}-{{ pathfinder_database_component_name }}'
+    pathfinder_deployment_name: '{{ pathfinder_service_name }}'
+    pathfinder_service_name: '{{ app_name }}-{{ pathfinder_component_name }}'
+    platform_service_name: '{{ app_name }}-{{ platform_name }}-{{ platform_component_name }}'
+    provider_c_sharp_service_name: '{{ app_name }}-{{ provider_c_sharp_name }}-{{ provider_c_sharp_component_name }}'
+    provider_go_service_name: '{{ app_name }}-{{ provider_go_name }}-{{ provider_go_component_name }}'
+    provider_java_service_name: '{{ app_name }}-{{ provider_java_name }}-{{ provider_java_component_name }}'
+    provider_nodejs_service_name: '{{ app_name }}-{{ provider_nodejs_name }}-{{ provider_nodejs_component_name }}'
+    provider_python_service_name: '{{ app_name }}-{{ provider_python_name }}-{{ provider_python_component_name }}'
+    ui_configmap_name: '{{ ui_service_name }}-config'
+    ui_container_name: '{{ ui_service_name }}'
+    ui_deployment_name: '{{ ui_service_name }}'
+    ui_ingress_name: '{{ app_name }}'
+    ui_port: '{{ ''8443'' if ui_tls_enabled | bool else ''8080'' }}'
+    ui_proto: '{{ ''https'' if ui_tls_enabled | bool else ''http'' }}'
+    ui_route_name: '{{ app_name }}'
+    ui_service_name: '{{ app_name }}-{{ ui_component_name }}'
+    ui_serviceaccount_name: '{{ app_name }}-{{ ui_component_name }}'
+    ui_tls_secret_name: '{{ ui_service_name }}-serving-cert'
 #+kubebuilder:scaffold:watch

@@ -45,4 +45,4 @@ spec:
               service:
                 name: {{ ui_service_name | string | to_json }}
                 port:
-                  number: {{ ui_port | string | to_json }}
+                  number: {{ ui_port | int | to_json }}

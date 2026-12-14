@@ -15,8 +15,8 @@ metadata:
 spec:
   ports:
     - name: api
-      port: {{ hub_port | string | to_json }}
-      targetPort: {{ hub_port | string | to_json }}
+      port: {{ hub_port | int | to_json }}
+      targetPort: {{ hub_port | int | to_json }}
       protocol: TCP
     - name: metrics
       port: {{ hub_metrics_port | int | to_json }}
