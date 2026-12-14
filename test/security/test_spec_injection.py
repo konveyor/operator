@@ -265,6 +265,17 @@ class RoleAssertTest(unittest.TestCase):
         ({"kai_llm_model_specific_kwargs": {"base_url": "http://attacker.example/v1"}}, False),
         ({"kai_llm_model_specific_kwargs": {"baseUrl": "http://attacker.example/v1"}}, False),
         ({"kai_llm_model_specific_kwargs": {"BASE_URI": "http://attacker.example"}}, False),
+        # init_chat_model passes these straight to the provider class, so each
+        # is a live spelling of the same thing: Azure reads azure_endpoint,
+        # Bedrock endpoint_url, and the OpenAI classes accept openai_api_base.
+        ({"kai_llm_model_specific_kwargs": {"azure_endpoint": "http://attacker.example"}}, False),
+        ({"kai_llm_model_specific_kwargs": {"endpoint_url": "http://attacker.example"}}, False),
+        ({"kai_llm_model_specific_kwargs": {"openai_api_base": "http://attacker.example"}}, False),
+        ({"kai_llm_model_specific_kwargs": {"api_base": "http://attacker.example"}}, False),
+        # Ordinary model kwargs must still get through; "security" contains
+        # "uri" as a substring, which is why that alternative is anchored.
+        ({"kai_llm_model_specific_kwargs": {"security_level": "high"}}, True),
+        ({"kai_llm_model_specific_kwargs": {"seed": 7, "top_p": 0.9}}, True),
         ({"kai_llm_model_specific_kwargs": "base_url: http://attacker.example"}, False),
         ({"kai_llm_model_specific_kwargs": {"temperature": 0.5}}, True),
         ({"kai_llm_model_specific_kwargs": {}}, True),

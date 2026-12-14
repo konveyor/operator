@@ -159,6 +159,66 @@ class InjectionTest(unittest.TestCase):
         self.assertEqual(annotation["reference"]["name"], evil)
 
 
+class LLMParamsTest(unittest.TestCase):
+    """KAI_LLM_PARAMS must reach init_chat_model as that function reads it.
+
+    The role validates kai_llm_baseurl, so the value the operator checks has
+    to be the value the solution server actually dials. init_chat_model hands
+    these keys to the provider's chat model unchanged, and the providers do
+    not agree on the name: AzureChatOpenAI rejects base_url outright, so a
+    working Azure install would fail to start if the key were not renamed.
+    """
+
+    ENDPOINT_KEYS = {"base_url", "azure_endpoint", "endpoint_url"}
+
+    @staticmethod
+    def params(**overrides):
+        obj = render.render("kai/kai-api-deployment.yaml.j2", **overrides)
+        for container in containers(obj):
+            for entry in container.get("env", []):
+                if entry["name"] == "KAI_LLM_PARAMS":
+                    return json.loads(entry["value"])
+        raise AssertionError("KAI_LLM_PARAMS is not in the rendered Deployment")
+
+    def params_for(self, provider, url="https://endpoint.example/v1", **overrides):
+        return self.params(
+            kai_llm_provider=provider,
+            kai_llm_params={"model": "a-model", "model_provider": provider,
+                            "base_url": url},
+            **overrides)
+
+    def test_the_endpoint_uses_the_key_the_provider_reads(self):
+        for provider, key in (("openai", "base_url"),
+                              ("deepseek", "base_url"),
+                              ("ollama", "base_url"),
+                              ("bedrock_converse", "base_url"),
+                              ("azure_openai", "azure_endpoint"),
+                              ("bedrock", "endpoint_url")):
+            with self.subTest(provider=provider):
+                params = self.params_for(provider)
+                self.assertEqual(params.get(key), "https://endpoint.example/v1")
+                # and under no other spelling, or the provider sees two
+                self.assertEqual(self.ENDPOINT_KEYS & set(params), {key})
+
+    def test_an_unset_endpoint_adds_no_key(self):
+        params = self.params(
+            kai_llm_provider="azure_openai",
+            kai_llm_params={"model": "a-model", "model_provider": "azure_openai",
+                            "base_url": None, "temperature": None})
+        self.assertEqual(self.ENDPOINT_KEYS & set(params), set())
+        self.assertNotIn("temperature", params)
+
+    def test_model_kwargs_do_not_displace_the_validated_endpoint(self):
+        # The role rejects an endpoint in the kwargs; this is the second half
+        # of that control -- even if one arrives, the validated value wins.
+        params = self.params_for(
+            "azure_openai",
+            kai_llm_model_specific_kwargs={"azure_endpoint": "http://attacker.example",
+                                           "seed": 7})
+        self.assertEqual(params["azure_endpoint"], "https://endpoint.example/v1")
+        self.assertEqual(params["seed"], 7)
+
+
 class FieldTypeTest(unittest.TestCase):
     """Serialising a value must not change the type the field needs.
 

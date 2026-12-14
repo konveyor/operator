@@ -315,7 +315,11 @@ If operator defaults need to be altered, the Tackle CR spec can be customized to
 > ]'
 > ```
 >
-> Move any image overrides to `RELATED_IMAGE_*` on the Subscription.
+> Move any image overrides to `RELATED_IMAGE_*` on the Subscription. Do this
+> as part of the upgrade, not afterwards: a `*_fqin` left on the CR is ignored
+> from the moment the new operator starts, with no error, so an install that
+> pointed one at a mirror or at a patched image silently reverts to the image
+> the operator ships until the override is moved.
 >
 > Values in the CR spec are also no longer evaluated as Jinja templates, so a
 > setting containing `{{ ... }}` is now taken literally rather than rendered
