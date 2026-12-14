@@ -107,95 +107,6 @@ kubectl rollout status -w deployment/catalog-operator --namespace="${olm_namespa
 kubectl wait --namespace "${olm_namespace}" --for='jsonpath={.status.phase}'=Succeeded clusterserviceversions.operators.coreos.com packageserver
 kubectl get customresourcedefinitions.apiextensions.k8s.io tackles.tackle.konveyor.io || install_operator
 
-# Container images are operator configuration rather than CR configuration:
-# the *_fqin fields are pinned in watches.yaml and rejected by the Tackle CRD,
-# so setting them on the CR no longer selects an image. Put them on the
-# Subscription instead, which is the supported OLM way to add environment to
-# the operator Deployment; OLM rolls the Deployment out again with them.
-configure_operator_images() {
-  # operator-sdk run bundle derives the Subscription name from the CSV, so it
-  # is not a fixed string -- for this bundle it is konveyor-operator-v99-0-0-sub.
-  # Look it up rather than guessing, or the patch 404s and the ERR trap exits
-  # before the Tackle CR is ever created.
-  # Matched on the package (spec.name) rather than on the object name, which
-  # the CSV version is folded into.
-  local subscription
-  subscription=$(kubectl get subscriptions.operators.coreos.com \
-    --namespace "${NAMESPACE}" \
-    -o jsonpath='{range .items[?(@.spec.name=="konveyor-operator")]}{.metadata.name}{"\n"}{end}' \
-    | head -1)
-  if [ -z "${subscription}" ]; then
-    echo "no konveyor-operator Subscription in ${NAMESPACE}:" \
-         "cannot configure operator images" >&2
-    kubectl get subscriptions.operators.coreos.com --namespace "${NAMESPACE}" >&2 || true
-    return 1
-  fi
-  echo "Configuring operator images on Subscription ${subscription}"
-
-  # spec.config.env is a plain list, so a merge patch would replace it whole
-  # and drop anything already there -- a RELATED_IMAGE_* the README told the
-  # user to put on the Subscription, or an entry using valueFrom. Read the
-  # current list, replace only the five entries this script owns, and send the
-  # result back.
-  local patch
-  patch=$(kubectl get subscriptions.operators.coreos.com "${subscription}" \
-            --namespace "${NAMESPACE}" -o json |
-          HUB_IMAGE="${HUB_IMAGE}" \
-          UI_IMAGE="${UI_IMAGE}" \
-          ADDON_ANALYZER_IMAGE="${ADDON_ANALYZER_IMAGE}" \
-          JAVA_PROVIDER_IMAGE="${JAVA_PROVIDER_IMAGE}" \
-          C_SHARP_PROVIDER_IMAGE="${C_SHARP_PROVIDER_IMAGE}" \
-          python3 -I -c '
-import json, os, sys
-
-managed = {
-    "RELATED_IMAGE_TACKLE_HUB": os.environ["HUB_IMAGE"],
-    "RELATED_IMAGE_TACKLE_UI": os.environ["UI_IMAGE"],
-    "RELATED_IMAGE_ADDON_ANALYZER": os.environ["ADDON_ANALYZER_IMAGE"],
-    "RELATED_IMAGE_PROVIDER_JAVA": os.environ["JAVA_PROVIDER_IMAGE"],
-    "RELATED_IMAGE_PROVIDER_C_SHARP": os.environ["C_SHARP_PROVIDER_IMAGE"],
-}
-subscription = json.load(sys.stdin)
-env = subscription.get("spec", {}).get("config", {}).get("env") or []
-kept = [entry for entry in env if entry.get("name") not in managed]
-merged = kept + [{"name": name, "value": value} for name, value in managed.items()]
-json.dump({"spec": {"config": {"env": merged}}}, sys.stdout)
-')
-
-  kubectl patch subscriptions.operators.coreos.com "${subscription}" \
-    --namespace "${NAMESPACE}" \
-    --type merge \
-    --patch "${patch}"
-
-  # OLM propagates the Subscription config into the Deployment asynchronously.
-  # Waiting on the rollout alone would pass immediately against the old, still
-  # ready Deployment, and the install would quietly use the old images, so
-  # wait for the environment to actually arrive first.
-  echo "Waiting for the operator Deployment to pick up the image environment..."
-  local deadline=$((SECONDS + 300))
-  local env_values missing image
-  while :; do
-    env_values=$(kubectl get deployment/tackle-operator --namespace "${NAMESPACE}" \
-      -o jsonpath='{range .spec.template.spec.containers[0].env[*]}{.value}{"\n"}{end}' \
-      2>/dev/null || true)
-    missing=0
-    for image in "${HUB_IMAGE}" "${UI_IMAGE}" "${ADDON_ANALYZER_IMAGE}" \
-                 "${JAVA_PROVIDER_IMAGE}" "${C_SHARP_PROVIDER_IMAGE}"; do
-      grep -qxF "${image}" <<<"${env_values}" || missing=1
-    done
-    [ "${missing}" -eq 0 ] && break
-    if [ "${SECONDS}" -ge "${deadline}" ]; then
-      echo "operator Deployment did not pick up the image environment" >&2
-      return 1
-    fi
-    sleep 5
-  done
-
-  kubectl rollout status -w deployment/tackle-operator \
-    --namespace "${NAMESPACE}" --timeout=300s
-}
-
-configure_operator_images
 
 # Create, and wait for, tackle
 kubectl wait \
@@ -210,9 +121,14 @@ metadata:
   namespace: ${NAMESPACE}
 spec:
   feature_auth_required: ${FEATURE_AUTH_REQUIRED}
+  hub_image_fqin: ${HUB_IMAGE}
+  ui_image_fqin: ${UI_IMAGE}
   ui_ingress_class_name: ${UI_INGRESS_CLASS_NAME}
+  analyzer_fqin: ${ADDON_ANALYZER_IMAGE}
   image_pull_policy: ${IMAGE_PULL_POLICY}
   analyzer_container_requests_memory: ${ANALYZER_CONTAINER_REQUESTS_MEMORY}
+  provider_java_image_fqin: ${JAVA_PROVIDER_IMAGE}
+  provider_c_sharp_image_fqin: ${C_SHARP_PROVIDER_IMAGE}
   analyzer_container_requests_cpu: ${ANALYZER_CONTAINER_REQUESTS_CPU}
   disable_maven_search: ${DISABLE_MAVEN_SEARCH}
 EOF

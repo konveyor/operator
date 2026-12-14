@@ -36,93 +36,30 @@ spec:
             properties:
               agentic_agent_base_fqin:
                 type: string
-                x-kubernetes-validations:
-                - message: agentic_agent_base_fqin is operator configuration, set
-                    through the operator's Deployment environment, and cannot be set
-                    on a Tackle CR.
-                  rule: "false"
               agentic_agent_csharp_fqin:
                 type: string
-                x-kubernetes-validations:
-                - message: agentic_agent_csharp_fqin is operator configuration, set
-                    through the operator's Deployment environment, and cannot be set
-                    on a Tackle CR.
-                  rule: "false"
               agentic_agent_go_fqin:
                 type: string
-                x-kubernetes-validations:
-                - message: agentic_agent_go_fqin is operator configuration, set through
-                    the operator's Deployment environment, and cannot be set on a
-                    Tackle CR.
-                  rule: "false"
               agentic_agent_java_fqin:
                 type: string
-                x-kubernetes-validations:
-                - message: agentic_agent_java_fqin is operator configuration, set
-                    through the operator's Deployment environment, and cannot be set
-                    on a Tackle CR.
-                  rule: "false"
               agentic_agent_nodejs_fqin:
                 type: string
-                x-kubernetes-validations:
-                - message: agentic_agent_nodejs_fqin is operator configuration, set
-                    through the operator's Deployment environment, and cannot be set
-                    on a Tackle CR.
-                  rule: "false"
               agentic_fqin:
                 type: string
-                x-kubernetes-validations:
-                - message: agentic_fqin is operator configuration, set through the
-                    operator's Deployment environment, and cannot be set on a Tackle
-                    CR.
-                  rule: "false"
               agentic_skills_fqin:
                 type: string
-                x-kubernetes-validations:
-                - message: agentic_skills_fqin is operator configuration, set through
-                    the operator's Deployment environment, and cannot be set on a
-                    Tackle CR.
-                  rule: "false"
               analyzer_fqin:
                 type: string
-                x-kubernetes-validations:
-                - message: analyzer_fqin is operator configuration, set through the
-                    operator's Deployment environment, and cannot be set on a Tackle
-                    CR.
-                  rule: "false"
               app_name:
                 type: string
-                x-kubernetes-validations:
-                - message: app_name is operator configuration, set through the operator's
-                    Deployment environment, and cannot be set on a Tackle CR.
-                  rule: "false"
               app_namespace:
                 type: string
-                x-kubernetes-validations:
-                - message: app_namespace is operator configuration, set through the
-                    operator's Deployment environment, and cannot be set on a Tackle
-                    CR.
-                  rule: "false"
               hub_image_fqin:
                 type: string
-                x-kubernetes-validations:
-                - message: hub_image_fqin is operator configuration, set through the
-                    operator's Deployment environment, and cannot be set on a Tackle
-                    CR.
-                  rule: "false"
               kai_database_image_fqin:
                 type: string
-                x-kubernetes-validations:
-                - message: kai_database_image_fqin is operator configuration, set
-                    through the operator's Deployment environment, and cannot be set
-                    on a Tackle CR.
-                  rule: "false"
               kai_fqin:
                 type: string
-                x-kubernetes-validations:
-                - message: kai_fqin is operator configuration, set through the operator's
-                    Deployment environment, and cannot be set on a Tackle CR.
-                  rule: "false"
               kai_llm_baseurl:
                 description: |-
                   Base URL of the LLM service used by the Kai solution server
@@ -137,74 +74,24 @@ spec:
                 type: string
               kai_llm_proxy_image_fqin:
                 type: string
-                x-kubernetes-validations:
-                - message: kai_llm_proxy_image_fqin is operator configuration, set
-                    through the operator's Deployment environment, and cannot be set
-                    on a Tackle CR.
-                  rule: "false"
               kantra_fqin:
                 type: string
-                x-kubernetes-validations:
-                - message: kantra_fqin is operator configuration, set through the
-                    operator's Deployment environment, and cannot be set on a Tackle
-                    CR.
-                  rule: "false"
               language_discovery_fqin:
                 type: string
-                x-kubernetes-validations:
-                - message: language_discovery_fqin is operator configuration, set
-                    through the operator's Deployment environment, and cannot be set
-                    on a Tackle CR.
-                  rule: "false"
               platform_fqin:
                 type: string
-                x-kubernetes-validations:
-                - message: platform_fqin is operator configuration, set through the
-                    operator's Deployment environment, and cannot be set on a Tackle
-                    CR.
-                  rule: "false"
               provider_c_sharp_image_fqin:
                 type: string
-                x-kubernetes-validations:
-                - message: provider_c_sharp_image_fqin is operator configuration,
-                    set through the operator's Deployment environment, and cannot
-                    be set on a Tackle CR.
-                  rule: "false"
               provider_go_image_fqin:
                 type: string
-                x-kubernetes-validations:
-                - message: provider_go_image_fqin is operator configuration, set through
-                    the operator's Deployment environment, and cannot be set on a
-                    Tackle CR.
-                  rule: "false"
               provider_java_image_fqin:
                 type: string
-                x-kubernetes-validations:
-                - message: provider_java_image_fqin is operator configuration, set
-                    through the operator's Deployment environment, and cannot be set
-                    on a Tackle CR.
-                  rule: "false"
               provider_nodejs_image_fqin:
                 type: string
-                x-kubernetes-validations:
-                - message: provider_nodejs_image_fqin is operator configuration, set
-                    through the operator's Deployment environment, and cannot be set
-                    on a Tackle CR.
-                  rule: "false"
               provider_python_image_fqin:
                 type: string
-                x-kubernetes-validations:
-                - message: provider_python_image_fqin is operator configuration, set
-                    through the operator's Deployment environment, and cannot be set
-                    on a Tackle CR.
-                  rule: "false"
               ui_image_fqin:
                 type: string
-                x-kubernetes-validations:
-                - message: ui_image_fqin is operator configuration, set through the
-                    operator's Deployment environment, and cannot be set on a Tackle
-                    CR.
-                  rule: "false"
             type: object
             x-kubernetes-preserve-unknown-fields: true
           status:

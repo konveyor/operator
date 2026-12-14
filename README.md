@@ -284,44 +284,28 @@ Installing the latest version is almost identical to installing released version
 
 If operator defaults need to be altered, the Tackle CR spec can be customized to meet desired needs, see the table below for some of the most significant settings:
 
-> **Settings reserved to the operator.** `app_name`, `app_namespace` and the
-> `*_fqin` container image variables are supplied to the operator through its
-> Deployment environment (`APP_NAME`, `WATCH_NAMESPACE`, `RELATED_IMAGE_*`) and
-> are rejected by the API server if set on a Tackle CR. They select what the
-> operator deploys and where, using the operator's own credentials, so a CR
-> author must not control them. Override a container image by editing the
-> `RELATED_IMAGE_*` environment variable on the operator Deployment or the
-> Subscription instead.
+> **Settings reserved to the operator.** `app_name` and `app_namespace` are
+> supplied to the operator through its Deployment environment (`APP_NAME`,
+> `WATCH_NAMESPACE`) and are ignored if set on a Tackle CR. They select what
+> the operator deploys and where, using the operator's own credentials, so a
+> CR author must not control them. Nothing rejects them, so a CR that sets one
+> is still accepted; the value simply has no effect, and the operator refuses
+> to reconcile a CR whose namespace does not match its own.
 >
-> **Upgrading an existing install.** A Tackle CR that already sets `app_name`,
-> `app_namespace` or any `*_fqin` keeps working after the upgrade: the operator
-> ignores those fields and uses its own environment, and the CR can still be
-> edited as long as those values are left as they are. Changing one of them,
-> or adding one, is rejected. This relies on CRD validation ratcheting, which
-> is on by default from Kubernetes 1.30; on older clusters such a CR cannot be
-> edited until the fields are removed.
+> **Container images** are *not* reserved. Each `*_fqin` defaults to the
+> matching `RELATED_IMAGE_*` on the operator Deployment, and a Tackle CR that
+> sets one overrides it — which is how CI pipelines test a pull request's
+> image. Because this lets a CR author choose an image the operator runs with
+> its own credentials, install the operator into a namespace no untrusted user
+> holds `edit` or `admin` in, as below.
 >
-> To remove them, use a single patch, and drop the lines for fields your CR
-> does not set (a JSON-patch `remove` of an absent field fails the whole
-> patch). A CR created by an older `make install-tackle` has these five:
+> **Upgrading an existing install.** Existing CRs keep working. An `app_name`
+> or `app_namespace` already on a CR stops taking effect once the new operator
+> starts — in practice they were already being set to the operator's own
+> values — and no write to the CR is refused because of them. Image overrides
+> are unaffected.
 >
-> ```sh
-> kubectl patch tackle tackle --type json -p '[
->   {"op":"remove","path":"/spec/hub_image_fqin"},
->   {"op":"remove","path":"/spec/ui_image_fqin"},
->   {"op":"remove","path":"/spec/analyzer_fqin"},
->   {"op":"remove","path":"/spec/provider_java_image_fqin"},
->   {"op":"remove","path":"/spec/provider_c_sharp_image_fqin"}
-> ]'
-> ```
->
-> Move any image overrides to `RELATED_IMAGE_*` on the Subscription. Do this
-> as part of the upgrade, not afterwards: a `*_fqin` left on the CR is ignored
-> from the moment the new operator starts, with no error, so an install that
-> pointed one at a mirror or at a patched image silently reverts to the image
-> the operator ships until the override is moved.
->
-> Values in the CR spec are also no longer evaluated as Jinja templates, so a
+> Values in the CR spec are no longer evaluated as Jinja templates, so a
 > setting containing `{{ ... }}` is now taken literally rather than rendered
 > inside the operator pod. A camelCase spelling of a setting is no longer
 > folded into its snake_case name, so `kaiLlmBaseurl` has no effect where

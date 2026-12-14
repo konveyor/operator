@@ -23,9 +23,16 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 ROLE = ROOT / "roles/tackle"
 
-# Variables that choose a namespace, an object name, or a container image. A CR
-# that sets one of these picks what the operator deploys and where, using the
-# operator's own credentials.
+# Variables that choose a namespace or an object name. A CR that sets one of
+# these picks what the operator deploys and where, using the operator's own
+# credentials, so they are pinned and a CR cannot change them.
+#
+# The *_fqin image variables are deliberately not here. Choosing an image on
+# the CR is a supported way to test one and several Konveyor repos do it in
+# CI, so they stay settable and fall back to the operator's RELATED_IMAGE_*
+# environment. A CR author therefore picks a container image the operator
+# runs: the control for that is who holds edit or admin in the operator's
+# namespace, not the CR schema.
 SENSITIVE = ("app_name", "app_namespace")
 
 
@@ -38,7 +45,7 @@ def watch():
 
 
 def sensitive_names():
-    return set(SENSITIVE) | {key for key in defaults() if key.endswith("_fqin")}
+    return set(SENSITIVE)
 
 
 class WatchesTest(unittest.TestCase):
@@ -86,38 +93,45 @@ class CRDTest(unittest.TestCase):
         )
         cls.spec = crd["spec"]["versions"][0]["schema"]["openAPIV3Schema"]["properties"]["spec"]
 
-    def test_sensitive_variables_are_declared_and_rejected(self):
-        # CEL cannot see fields hidden behind x-kubernetes-preserve-unknown-fields,
-        # so each one has to be declared before a rule can reject it. The rule
-        # sits on the property itself, not on spec, so that validation
-        # ratcheting lets a value stored before the rule existed stay put
-        # unchanged; a rule on spec would make such a CR unwritable.
+    def test_sensitive_variables_are_declared(self):
+        # Declared rather than left to x-kubernetes-preserve-unknown-fields so
+        # they are typed, and so a CEL rule could reference them at all: CEL
+        # cannot see undeclared fields.
         for name in sorted(sensitive_names()):
             with self.subTest(variable=name):
                 self.assertIn(name, self.spec["properties"])
-                rules = self.spec["properties"][name].get("x-kubernetes-validations", [])
-                self.assertIn("false", [r["rule"].strip() for r in rules])
 
-    def test_reserved_fields_are_not_rejected_at_the_spec_level(self):
-        rules = " ".join(r["rule"] for r in self.spec.get("x-kubernetes-validations", []))
-        for name in sorted(sensitive_names()):
-            with self.subTest(variable=name):
-                self.assertNotIn(f"self.{name}", rules)
+    def test_no_field_is_rejected_by_a_cel_rule(self):
+        # A rule on spec is re-evaluated on every write, so a CR that already
+        # carried the field could not be written at all after an upgrade, not
+        # even a label or status patch. Per-property rules avoid that only
+        # where CRD validation ratcheting is on, which is from Kubernetes
+        # 1.30; this operator supports 1.25. The watches.yaml pin is the
+        # control and does not depend on the API server version.
+        self.assertIsNone(self.spec.get("x-kubernetes-validations"))
+        offenders = sorted(
+            name for name, prop in self.spec["properties"].items()
+            if any(rule["rule"].strip() == "false"
+                   for rule in prop.get("x-kubernetes-validations", [])))
+        self.assertEqual(
+            offenders, [],
+            "a rule: 'false' freezes an existing CR on clusters without "
+            f"validation ratcheting: {offenders}")
 
-    def test_bundle_crd_keeps_the_rules(self):
-        # The bundle is generated from the helm CRD by operator-sdk, which drops
-        # fields its Kubernetes types don't know (optionalOldSelf, for one).
+    def test_bundle_crd_matches_the_helm_crd(self):
+        # operator-sdk regenerates the bundle from the helm CRD and drops
+        # fields its Kubernetes types do not know (optionalOldSelf, for one),
+        # so the two can silently diverge.
         bundle = yaml.safe_load(
             (ROOT / "bundle/manifests/tackle.konveyor.io_tackles.yaml").read_text()
         )
         spec = bundle["spec"]["versions"][0]["schema"]["openAPIV3Schema"]["properties"]["spec"]
-        self.assertEqual(spec.get("x-kubernetes-validations"), self.spec.get("x-kubernetes-validations"))
-        for name in sorted(sensitive_names()):
-            with self.subTest(variable=name):
-                self.assertEqual(
-                    spec["properties"][name].get("x-kubernetes-validations"),
-                    self.spec["properties"][name].get("x-kubernetes-validations"),
-                )
+        self.assertEqual(spec.get("x-kubernetes-validations"),
+                         self.spec.get("x-kubernetes-validations"))
+        self.assertEqual(sorted(spec["properties"]), sorted(self.spec["properties"]))
+        for name in sorted(self.spec["properties"]):
+            with self.subTest(property=name):
+                self.assertEqual(spec["properties"][name], self.spec["properties"][name])
 
     def test_llm_base_url_accepts_in_cluster_endpoints(self):
         # http:// is allowed on purpose: in-cluster model servers (Ollama,
@@ -161,6 +175,12 @@ class DerivedDefaultTest(unittest.TestCase):
     # Derived defaults that *are* documented settings, so they stay settable.
     ALLOWED = {"feature_auth_required", "idp_primary", "kai_solution_server_enabled"}
 
+    # The image variables are a documented setting as a family: each derives
+    # its default from the operator's RELATED_IMAGE_* environment, and a CR
+    # that sets one overrides it. That is relied on by CI in koncur,
+    # tackle2-ui, editor-extensions, rulesets and tackle2-seed.
+    ALLOWED_SUFFIX = "_fqin"
+
     # app_namespace is pinned to the reconciled CR's namespace rather than to
     # the role default's WATCH_NAMESPACE lookup: WATCH_NAMESPACE is a
     # comma-separated list under MultiNamespace and was never a valid value
@@ -175,7 +195,9 @@ class DerivedDefaultTest(unittest.TestCase):
 
     def test_every_derived_default_is_pinned_or_allowed(self):
         pinned = watch().get("vars") or {}
-        unpinned = sorted(set(self.derived()) - set(pinned) - self.ALLOWED)
+        unpinned = sorted(
+            name for name in set(self.derived()) - set(pinned) - self.ALLOWED
+            if not name.endswith(self.ALLOWED_SUFFIX))
         self.assertEqual(
             unpinned, [],
             "these defaults are computed by the role but can be replaced from "
@@ -189,6 +211,26 @@ class DerivedDefaultTest(unittest.TestCase):
         for name in sorted(self.ALLOWED):
             with self.subTest(setting=name):
                 self.assertIn(name, documented)
+        # Allowed as a family, so the family has to be described as such --
+        # looking for a bare "_fqin" would be satisfied by any one image
+        # variable mentioned anywhere else in the file.
+        for phrase in ("`*_fqin`", "`RELATED_IMAGE_*`"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(
+                    phrase, documented,
+                    "the image variables are settable from the CR, so README.md "
+                    "has to say so and say what they fall back to")
+
+    def test_image_overrides_are_not_pinned(self):
+        # The other half of the allowlist: these have to stay settable, and a
+        # pin would silently stop a CR override from taking effect rather than
+        # reporting anything.
+        pinned = sorted(name for name in (watch().get("vars") or {})
+                        if name.endswith(self.ALLOWED_SUFFIX))
+        self.assertEqual(
+            pinned, [],
+            "pinning an image variable makes a CR override do nothing, which "
+            f"several Konveyor repos rely on in CI: {pinned}")
 
     def test_pinned_values_match_the_role_defaults(self):
         # The pins duplicate the expressions so the role still runs
