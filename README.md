@@ -284,17 +284,27 @@ Installing the latest version is almost identical to installing released version
 
 If operator defaults need to be altered, the Tackle CR spec can be customized to meet desired needs, see the table below for some of the most significant settings:
 
-> **Settings reserved to the operator.** `app_name` and `app_namespace` are
-> supplied to the operator through its Deployment environment (`APP_NAME`,
-> `WATCH_NAMESPACE`) and are ignored if set on a Tackle CR. They name what the
-> operator deploys and where, using the operator's own credentials, so a CR
-> author must not control them. Nothing rejects them, so a CR that sets one is
-> still accepted; the value simply has no effect. `app_namespace` always
-> resolves to the namespace of the CR being reconciled, so the objects a
-> Tackle CR produces land in that CR's own namespace and cannot be redirected
-> to another one. (This is not a restriction to the operator's own namespace:
-> under a multi-namespace install the operator reconciles CRs elsewhere, and
-> each is confined to its own namespace.)
+> **Settings reserved to the operator.** Four settings are fixed by the
+> operator and ignored if a Tackle CR sets them. Nothing rejects them, so a CR
+> that carries one is still accepted; the value simply has no effect.
+>
+> | Setting | Why it is reserved |
+> | --- | --- |
+> | `app_name` | Supplied through the operator Deployment's `APP_NAME`. Names what the operator deploys, using the operator's own credentials. |
+> | `app_namespace` | Always the namespace of the CR being reconciled, so what a Tackle CR produces lands in that CR's own namespace and cannot be redirected to another one. This is not a restriction to the operator's own namespace: under a multi-namespace install the operator reconciles CRs elsewhere, and each is confined to its own namespace. |
+> | `kai_llm_params` | Built from the individual `kai_llm_*` settings. It carries `base_url`, so replacing the whole dict would go round the validation on `kai_llm_baseurl` and send the provider API key to an arbitrary host. |
+> | `kai_llm_params_proxy` | The same, for the LLM proxy. |
+>
+> Everything the individual settings reach is still settable: use
+> `kai_llm_baseurl`, `kai_llm_model`, `kai_llm_provider`,
+> `kai_llm_temperature`, `kai_llm_max_tokens` and `kai_llm_max_retries`, and
+> `kai_llm_model_specific_kwargs` for anything provider-specific. A kwarg that
+> names an endpoint is rejected, for the reason in the table.
+>
+> Nothing else is reserved. In particular object names, volume claim names,
+> in-cluster URLs and ports stay settable: the role creates namespaced objects
+> only, all of them in the CR's own namespace, so the worst a bad value does
+> is misconfigure a Tackle in a namespace its author already administers.
 >
 > **Container images** are *not* reserved. Each of these defaults to the
 > `RELATED_IMAGE_*` shown and a Tackle CR that sets the field overrides it,
@@ -329,66 +339,33 @@ If operator defaults need to be altered, the Tackle CR spec can be customized to
 > through the operator's environment.
 >
 > **Upgrading an existing install.** Image overrides on a CR are unaffected,
-> and no write to a CR is refused. An `app_namespace` already on a CR simply
-> stops taking effect; it was only ever valid as the CR's own namespace.
+> no write to a CR is refused, and every setting but the four above keeps
+> working. An `app_namespace` already on a CR simply stops taking effect; it
+> was only ever valid as the CR's own namespace. A CR that set `kai_llm_params`
+> or `kai_llm_params_proxy` wholesale needs its values moved to the individual
+> `kai_llm_*` settings and `kai_llm_model_specific_kwargs`.
 >
-> **Check your CRs for settings that stop taking effect.** Values the role
-> computes for itself — object names, in-cluster URLs, volume claim names,
-> the Hub and UI ports — are now fixed by the operator rather than read from
-> the CR. A CR that set one of them is still accepted, but the value is
-> ignored from the moment the new operator starts, with no error. The full
-> list is below. Two of them change what the workload is storing data in, so
-> check before you upgrade:
+> Reconciliation now fails, with a message naming the setting, where it used to
+> carry on with a silently wrong value: a `kai_llm_baseurl` that is not an
+> `http(s)` URL, an endpoint smuggled into `kai_llm_model_specific_kwargs`, and
+> a replica count, UID or port that is not a whole number (which previously
+> rendered as `0`).
 >
-> ```sh
-> kubectl get tackle -A -o json |
->   jq -r '.items[] | "\(.metadata.namespace)/\(.metadata.name): \(.spec | keys | join(" "))"'
-> ```
->
-> Compare the keys printed against the list below. If none appear, nothing
-> changes for you.
->
-> <details><summary>Settings now fixed by the operator</summary>
->
-> `app_name`, `app_namespace`, `app_profile`, `app_version`,
-> `agentic_metrics_bind_address`, `analyzer_service_name`,
-> `cache_data_volume_claim_name`, `cache_data_volume_name`,
-> `http_proxy`, `https_proxy`, `no_proxy`,
-> `hub_bucket_volume_claim_name`, `hub_bucket_volume_name`,
-> `hub_container_name`, `hub_database_volume_claim_name`,
-> `hub_database_volume_name`, `hub_deployment_name`, `hub_port`, `hub_proto`,
-> `hub_secret_name`, `hub_service_name`, `hub_serviceaccount_name`,
-> `hub_task_sa`, `hub_tls_secret_name`, `hub_url`,
-> `kai_database_address`, `kai_database_volume_claim_name`,
-> `kai_llm_params`, `kai_llm_params_proxy`, `kai_llm_proxy_api_key_env`,
-> `kai_llm_proxy_internal_url`, `kai_llm_proxy_model_id`,
-> `kai_llm_proxy_model_prefix`, `kai_llm_proxy_provider_id`,
-> `kai_llm_proxy_provider_type`, `kai_service_name`, `kai_url`,
-> `language_discovery_service_name`,
-> `pathfinder_database_data_volume_claim_name`,
-> `pathfinder_database_deployment_name`, `pathfinder_database_secret_name`,
-> `pathfinder_database_service_name`, `pathfinder_deployment_name`,
-> `pathfinder_service_name`, `platform_service_name`,
-> `provider_c_sharp_service_name`, `provider_go_service_name`,
-> `provider_java_service_name`, `provider_nodejs_service_name`,
-> `provider_python_service_name`, `ui_configmap_name`, `ui_container_name`,
-> `ui_deployment_name`, `ui_ingress_name`, `ui_port`, `ui_proto`,
-> `ui_route_name`, `ui_service_name`, `ui_serviceaccount_name`,
-> `ui_tls_secret_name`
->
-> </details>
->
-> **`app_name`, and any volume claim name, affect your data.** Claim names
-> are derived from `app_name` — `<app_name>-hub-database-volume-claim`,
-> `<app_name>-hub-bucket-volume-claim`, `<app_name>-cache-volume-claim` — or
-> were set outright on the CR. Either way, if the name the upgraded operator
-> derives differs from the one in use, it creates a fresh
-> PersistentVolumeClaim and starts the Hub against empty storage. The old
+> **If a CR sets `app_name`, check it before you upgrade.** Object names are
+> derived from `app_name`, including the volume claim names
+> `<app_name>-hub-database-volume-claim`, `<app_name>-hub-bucket-volume-claim`
+> and `<app_name>-cache-volume-claim`. Once `app_name` comes from `APP_NAME`
+> instead of the CR, a different name is derived, the operator creates a fresh
+> PersistentVolumeClaim, and the Hub starts against empty storage. The old
 > claims are left intact, but nothing mounts them.
 >
-> If your CR set `app_name`, set `APP_NAME` to that same value on the
-> operator Deployment or Subscription before upgrading, and every derived
-> name stays as it is:
+> ```sh
+> kubectl get tackle -A -o json | jq -r '[.items[].spec.app_name // empty] | unique'
+> ```
+>
+> If that prints nothing, no CR sets `app_name` and nothing changes for you.
+> If it prints one value, set `APP_NAME` to it on the operator Deployment or
+> Subscription before upgrading and every derived name stays as it is:
 >
 > ```sh
 > kubectl patch subscription <subscription> -n <namespace> --type merge \
@@ -398,26 +375,17 @@ If operator defaults need to be altered, the Tackle CR spec can be customized to
 > A merge patch replaces `spec.config.env` whole, so include any entries
 > already there.
 >
-> If your CR set a `*_volume_claim_name` directly, there is no equivalent
-> switch: the claim name is now always derived. Either rename the data onto
-> the derived claim before upgrading — create a PVC under the derived name
-> and copy the contents across — or keep the old PVC and accept that the Hub
-> starts empty.
+> If it prints more than one value — possible under `MultiNamespace`, where
+> one operator reconciles CRs in several namespaces while `APP_NAME` is a
+> single operator-wide setting — no one `APP_NAME` preserves them all. Set the
+> claim names explicitly on each CR instead, which stays settable:
 >
-> **Under a multi-namespace install, one `APP_NAME` cannot serve two
-> different `app_name` values.** This operator supports `MultiNamespace`, so
-> one operator may reconcile Tackle CRs in several namespaces. `APP_NAME` is
-> a single operator-wide setting: pointing it at one CR's `app_name`
-> preserves that installation's names and changes the other's.
->
-> ```sh
-> kubectl get tackle -A -o json | jq -r '[.items[].spec.app_name // empty] | unique'
+> ```yaml
+> spec:
+>   hub_database_volume_claim_name: <existing claim>
+>   hub_bucket_volume_claim_name: <existing claim>
+>   cache_data_volume_claim_name: <existing claim>
 > ```
->
-> If that prints more than one value, no single `APP_NAME` preserves them
-> all. Split them into separate operator installations — one per namespace,
-> in `OwnNamespace` or `SingleNamespace` mode, each with its own `APP_NAME` —
-> before upgrading.
 >
 > Values in the CR spec are no longer evaluated as Jinja templates, so a
 > setting containing `{{ ... }}` is now taken literally rather than rendered

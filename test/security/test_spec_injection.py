@@ -23,17 +23,34 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 ROLE = ROOT / "roles/tackle"
 
-# Variables that choose a namespace or an object name. A CR that sets one of
-# these picks what the operator deploys and where, using the operator's own
-# credentials, so they are pinned and a CR cannot change them.
+# The settings the operator reserves: watches.yaml pins each one, so a spec
+# key of the same name is ignored. This list is short on purpose.
+#
+# The role creates namespaced objects only -- no ClusterRole, no RoleBinding,
+# no cluster-scoped kind -- and every one of them, and every k8s_info read, is
+# addressed by app_namespace. So for almost every variable the worst a hostile
+# CR achieves is a misconfigured Tackle in a namespace where its author already
+# holds edit, which is nothing they could not do by editing the Deployment
+# directly. Pinning those would buy no security while silently ignoring
+# settings existing CRs legitimately carry. Only two kinds of value qualify:
+#
+#   app_name, app_namespace  -- decide what the operator deploys and where.
+#   kai_llm_params*          -- carry base_url, so an override would go round
+#                               the validation on kai_llm_baseurl.
 #
 # The *_fqin image variables are deliberately not here. Choosing an image on
 # the CR is a supported way to test one and several Konveyor repos do it in
 # CI, so they stay settable and fall back to the operator's RELATED_IMAGE_*
 # environment. A CR author therefore picks a container image the operator
-# runs: the control for that is who holds edit or admin in the operator's
+# runs: the control for that is who holds edit or admin in a watched
 # namespace, not the CR schema.
-SENSITIVE = ("app_name", "app_namespace")
+RESERVED = ("app_name", "app_namespace", "kai_llm_params", "kai_llm_params_proxy")
+
+# The subset declared in the CRD schema. Only the scalars are worth declaring:
+# a type on the two that name an object and a namespace documents them and
+# rejects a non-string, while the kai_llm_params dicts are pass-through shapes
+# the schema has no useful opinion about.
+DECLARED = ("app_name", "app_namespace")
 
 
 def defaults():
@@ -44,10 +61,6 @@ def watch():
     return yaml.safe_load((ROOT / "watches.yaml").read_text())[0]
 
 
-def sensitive_names():
-    return set(SENSITIVE)
-
-
 class WatchesTest(unittest.TestCase):
     def test_spec_values_are_not_templated(self):
         # Without markUnsafe, a spec string is Jinja-rendered by the role, so
@@ -55,15 +68,13 @@ class WatchesTest(unittest.TestCase):
         # pod -- which holds the operator ServiceAccount token.
         self.assertIs(watch().get("markUnsafe"), True)
 
-    def test_every_sensitive_variable_is_pinned(self):
-        pinned = watch().get("vars") or {}
-        for name in sorted(sensitive_names()):
-            with self.subTest(variable=name):
-                self.assertIn(
-                    name,
-                    pinned,
-                    f"{name} is settable from the CR spec; pin it in watches.yaml vars:",
-                )
+    def test_the_pin_list_is_exactly_the_reserved_settings(self):
+        # Both directions on purpose. A missing pin is the vulnerability; an
+        # extra one silently stops a setting an existing CR carries from
+        # having any effect, which is its own kind of breakage and is why the
+        # list was cut back to these four. Adding one means arguing for it
+        # here and documenting it in README.md.
+        self.assertEqual(sorted(watch().get("vars") or {}), sorted(RESERVED))
 
     def test_namespace_follows_the_reconciled_cr(self):
         # ansible_operator_meta is written after the spec is merged, so it is
@@ -84,6 +95,39 @@ class WatchesTest(unittest.TestCase):
             "roles/tackle/tasks/main.yml must refuse to run outside the CR's namespace",
         )
 
+    # The llama-stack run.yaml embedded in a ConfigMap has a "namespace:" of
+    # its own, naming a model registry. It is not a Kubernetes field.
+    NOT_KUBERNETES = {"registry"}
+
+    def test_only_app_namespace_selects_a_namespace(self):
+        # This is what makes the short pin list safe. Pinning app_namespace
+        # confines the role to the reconciled CR's namespace only while every
+        # object it writes, and every object it reads, is addressed by
+        # app_namespace. A task that took its namespace from somewhere else --
+        # a new variable, a field of a fetched object -- would escape that,
+        # and nothing else in this suite would notice.
+        pattern = re.compile(r"^\s*namespace:\s*(\S.*?)\s*$", re.M)
+        # quoting is the template author's choice; the expression is not
+        allowed = {"{{ app_namespace }}",
+                   "{{ app_namespace | string | to_json }}",
+                   "{{ ansible_operator_meta.namespace }}"}
+        paths = [path for path in
+                 list((ROLE / "tasks").rglob("*.yml"))
+                 + list((ROLE / "templates").rglob("*.j2"))
+                 if "agentic/" not in path.relative_to(ROLE).as_posix()]
+        self.assertTrue(paths)
+        for path in sorted(paths):
+            for raw in sorted(set(pattern.findall(path.read_text()))):
+                value = raw.strip("\"'")
+                if value in self.NOT_KUBERNETES:
+                    continue
+                with self.subTest(path=path.name, namespace=value):
+                    self.assertIn(
+                        value, allowed,
+                        f"{path.relative_to(ROOT)} addresses a namespace as "
+                        f"{value}; only app_namespace is pinned against the CR "
+                        "spec, so anything else is settable by a CR author")
+
 
 class CRDTest(unittest.TestCase):
     @classmethod
@@ -97,7 +141,7 @@ class CRDTest(unittest.TestCase):
         # Declared rather than left to x-kubernetes-preserve-unknown-fields so
         # they are typed, and so a CEL rule could reference them at all: CEL
         # cannot see undeclared fields.
-        for name in sorted(sensitive_names()):
+        for name in sorted(DECLARED):
             with self.subTest(variable=name):
                 self.assertIn(name, self.spec["properties"])
 
@@ -161,19 +205,14 @@ class CRDTest(unittest.TestCase):
 
 
 class DerivedDefaultTest(unittest.TestCase):
-    """A derived default must be pinned, or explicitly allowed as a setting.
+    """What the CR may and may not override, and what README.md says about it.
 
-    A default whose value is computed from other variables is operator
-    internals, not CR API: nothing documents it and the computation is the
-    point. Left unpinned, a spec key of the same name simply replaces the
-    computed value -- which is how a CR could redirect hub_url or
-    kai_database_address, rename a ServiceAccount, or swap kai_llm_params
-    wholesale and send the configured API key wherever it liked, without ever
-    touching kai_llm_baseurl and so without meeting its CRD pattern.
+    Almost every default is settable, including the ones the role computes
+    for itself. That is deliberate: see RESERVED above for why pinning more
+    of them would cost working configurations and buy no security. What these
+    tests hold in place is that the four reserved settings stay reserved, the
+    image overrides stay settable, and README.md keeps saying which is which.
     """
-
-    # Derived defaults that *are* documented settings, so they stay settable.
-    ALLOWED = {"feature_auth_required", "idp_primary", "kai_solution_server_enabled"}
 
     # The image variables are a documented setting as a family: each derives
     # its default from the operator's RELATED_IMAGE_* environment, and a CR
@@ -193,25 +232,9 @@ class DerivedDefaultTest(unittest.TestCase):
         return {key: value for key, value in defaults().items()
                 if "{{" in str(value)}
 
-    def test_every_derived_default_is_pinned_or_allowed(self):
-        pinned = watch().get("vars") or {}
-        unpinned = sorted(
-            name for name in set(self.derived()) - set(pinned) - self.ALLOWED
-            if not name.endswith(self.ALLOWED_SUFFIX))
-        self.assertEqual(
-            unpinned, [],
-            "these defaults are computed by the role but can be replaced from "
-            "the CR spec; pin them in watches.yaml vars:, or add them to "
-            f"ALLOWED if they are a documented setting: {unpinned}")
-
-    def test_allowed_settings_really_are_documented(self):
-        # Keeps the escape hatch honest: it is for settings users are told
-        # about, not a place to park anything inconvenient.
+    def test_the_image_family_is_documented(self):
         documented = (ROOT / "README.md").read_text()
-        for name in sorted(self.ALLOWED):
-            with self.subTest(setting=name):
-                self.assertIn(name, documented)
-        # Allowed as a family, so the family has to be described as such --
+        # Settable as a family, so the family has to be described as such --
         # looking for a bare "_fqin" would be satisfied by any one image
         # variable mentioned anywhere else in the file.
         for phrase in ("`*_fqin`", "`RELATED_IMAGE_*`"):
@@ -275,26 +298,58 @@ class DerivedDefaultTest(unittest.TestCase):
                     covered,
                     f"{name} is not read by the role; README.md has to say so")
 
-    def test_the_documented_pin_list_matches_watches(self):
-        # A CR setting one of these stops having any effect, silently, so the
-        # upgrade note lists them for people to check their CRs against.
-        # Hand-maintained prose goes stale; this is what keeps it honest.
+    @staticmethod
+    def reserved_block():
+        """The README section about reserved settings, and nothing else.
+
+        Scoped deliberately: these names appear all over README.md, so a
+        whole-file search would be satisfied by a mention somewhere unrelated
+        and would pass even after this section stopped saying anything.
+        """
         # the note is a blockquote, so every line carries a "> " marker
         readme = re.sub(r"(?m)^> ?", "", (ROOT / "README.md").read_text())
         block = re.search(
-            r"<details><summary>Settings now fixed by the operator</summary>\n(.*?)\n</details>",
-            readme, re.S)
+            r"\*\*Settings reserved to the operator\.\*\*(.*?)\n\*\*", readme, re.S)
+        return block.group(1) if block else None
+
+    def test_the_documented_reserved_table_matches_watches(self):
+        # A CR setting one of these stops having any effect, silently, so
+        # README.md names each one and says why. Hand-maintained prose goes
+        # stale; this is what keeps it honest.
+        block = self.reserved_block()
         self.assertIsNotNone(
-            block, "README.md must list the settings a CR can no longer change")
-        documented = set(re.findall(r"`([a-z0-9_]+)`", block.group(1)))
+            block, "README.md must say which settings a CR cannot change")
+        documented = set(re.findall(r"(?m)^\| `([a-z0-9_]+)` \|", block))
+        self.assertEqual(
+            sorted(documented), sorted(watch().get("vars") or {}),
+            "README.md and watches.yaml disagree about what is reserved; an "
+            "upgrading user has no other way to find out that a setting on "
+            "their CR stopped working")
+
+    def test_the_reserved_settings_are_still_reachable_another_way(self):
+        # Reserving a setting is only acceptable where what it configures
+        # stays configurable. kai_llm_params is built from these, so they are
+        # what a user sets instead: the section that reserves it has to name
+        # them, and they must really exist and not themselves be pinned.
+        block = self.reserved_block()
+        self.assertIsNotNone(block)
+        # the prose only: a name appearing in the table is being reserved or
+        # explained, which is not the same as being offered as the thing to
+        # set instead, and would let the prose go stale unnoticed
+        prose = "\n".join(line for line in block.splitlines()
+                          if not line.startswith("|"))
         pinned = set(watch().get("vars") or {})
-        self.assertEqual(
-            sorted(documented - pinned), [],
-            "README.md lists settings that are not pinned")
-        self.assertEqual(
-            sorted(pinned - documented), [],
-            "these are pinned but not listed in README.md, so an upgrading "
-            "user has no way to find out their CR setting stopped working")
+        role_defaults = defaults()
+        for name in ("kai_llm_baseurl", "kai_llm_model", "kai_llm_provider",
+                     "kai_llm_temperature", "kai_llm_max_tokens",
+                     "kai_llm_max_retries", "kai_llm_model_specific_kwargs"):
+            with self.subTest(setting=name):
+                self.assertIn(name, role_defaults)
+                self.assertNotIn(name, pinned)
+                self.assertIn(
+                    f"`{name}`", prose,
+                    "the section that reserves kai_llm_params has to say "
+                    f"that {name} is what to set instead")
 
     def test_image_overrides_are_not_pinned(self):
         # The other half of the allowlist: these have to stay settable, and a
@@ -363,7 +418,11 @@ class RoleAssertTest(unittest.TestCase):
 
     # Values reaching a template through | int, which returns 0 for anything
     # it cannot parse. Each must be pinned in watches.yaml or asserted here.
+    # The assert checks only that the value is a whole number: 0 replicas is a
+    # real setting (the cache migration scales the Hub down), and a port of 0
+    # is refused by the API server with a message that says so.
     NUMERIC = ("hub_deployment_replicas", "ui_deployment_replicas",
+               "hub_port", "ui_port",
                "hub_metrics_port", "hub_uid", "keycloak_service_port")
 
     CASES = [
@@ -407,6 +466,14 @@ class RoleAssertTest(unittest.TestCase):
         ({"hub_deployment_replicas": "1.5"}, False),
         ({"hub_deployment_replicas": ""}, False),
         ({"ui_deployment_replicas": "nope"}, False),
+        # The ports stopped being pinned when the pin list was cut back, so
+        # they are the role's to check: unchecked, hub_port: "oops" renders
+        # a Service on port 0 rather than reporting anything.
+        ({"hub_port": "8080"}, True),
+        ({"hub_port": 8443}, True),
+        ({"hub_port": "oops"}, False),
+        ({"ui_port": "8080"}, True),
+        ({"ui_port": "80 "}, False),
         ({"hub_metrics_port": "2112"}, True),
         ({"hub_metrics_port": "no"}, False),
         ({"hub_uid": "1001"}, True),

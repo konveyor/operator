@@ -92,6 +92,8 @@
   loop:
     - hub_deployment_replicas
     - ui_deployment_replicas
+    - hub_port
+    - ui_port
     - hub_metrics_port
     - hub_uid
     - keycloak_service_port
