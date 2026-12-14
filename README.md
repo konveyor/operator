@@ -286,24 +286,76 @@ If operator defaults need to be altered, the Tackle CR spec can be customized to
 
 > **Settings reserved to the operator.** `app_name` and `app_namespace` are
 > supplied to the operator through its Deployment environment (`APP_NAME`,
-> `WATCH_NAMESPACE`) and are ignored if set on a Tackle CR. They select what
-> the operator deploys and where, using the operator's own credentials, so a
-> CR author must not control them. Nothing rejects them, so a CR that sets one
-> is still accepted; the value simply has no effect, and the operator refuses
-> to reconcile a CR whose namespace does not match its own.
+> `WATCH_NAMESPACE`) and are ignored if set on a Tackle CR. They name what the
+> operator deploys and where, using the operator's own credentials, so a CR
+> author must not control them. Nothing rejects them, so a CR that sets one is
+> still accepted; the value simply has no effect. `app_namespace` always
+> resolves to the namespace of the CR being reconciled, so the objects a
+> Tackle CR produces land in that CR's own namespace and cannot be redirected
+> to another one. (This is not a restriction to the operator's own namespace:
+> under a multi-namespace install the operator reconciles CRs elsewhere, and
+> each is confined to its own namespace.)
 >
-> **Container images** are *not* reserved. Each `*_fqin` defaults to the
-> matching `RELATED_IMAGE_*` on the operator Deployment, and a Tackle CR that
-> sets one overrides it — which is how CI pipelines test a pull request's
-> image. Because this lets a CR author choose an image the operator runs with
-> its own credentials, install the operator into a namespace no untrusted user
-> holds `edit` or `admin` in, as below.
+> **Container images** are *not* reserved. Each of these defaults to the
+> `RELATED_IMAGE_*` shown and a Tackle CR that sets the field overrides it,
+> which is how CI pipelines test a pull request's image:
 >
-> **Upgrading an existing install.** Existing CRs keep working. An `app_name`
-> or `app_namespace` already on a CR stops taking effect once the new operator
-> starts — in practice they were already being set to the operator's own
-> values — and no write to the CR is refused because of them. Image overrides
-> are unaffected.
+> | CR field | Environment |
+> | --- | --- |
+> | `hub_image_fqin` | `RELATED_IMAGE_TACKLE_HUB` |
+> | `ui_image_fqin` | `RELATED_IMAGE_TACKLE_UI` |
+> | `analyzer_fqin` | `RELATED_IMAGE_ADDON_ANALYZER` |
+> | `language_discovery_fqin` | `RELATED_IMAGE_ADDON_DISCOVERY` |
+> | `platform_fqin` | `RELATED_IMAGE_ADDON_PLATFORM` |
+> | `provider_java_image_fqin` | `RELATED_IMAGE_PROVIDER_JAVA` |
+> | `provider_c_sharp_image_fqin` | `RELATED_IMAGE_PROVIDER_C_SHARP` |
+> | `provider_go_image_fqin` | `RELATED_IMAGE_PROVIDER_GO` |
+> | `provider_python_image_fqin` | `RELATED_IMAGE_PROVIDER_PYTHON` |
+> | `provider_nodejs_image_fqin` | `RELATED_IMAGE_PROVIDER_NODEJS` |
+> | `kai_fqin` | `RELATED_IMAGE_KAI` |
+> | `kai_database_image_fqin` | `RELATED_IMAGE_TACKLE_POSTGRES` |
+> | `kai_llm_proxy_image_fqin` | `RELATED_IMAGE_LIGHTSPEED_STACK` |
+> | `agentic_fqin` | `RELATED_IMAGE_AGENTIC_CONTROLLER` |
+>
+> Because this lets a CR author choose an image the operator runs with its own
+> credentials, install the operator into a namespace no untrusted user holds
+> `edit` or `admin` in, as below.
+>
+> The remaining `*_fqin` variables — `kantra_fqin`, `agentic_skills_fqin` and
+> the five `agentic_agent_*_fqin` — are **not** read by the role, so setting
+> them on a CR does nothing. The curated agentic content images are selected
+> by the `konveyor.io/related-image` annotation on each default object, which
+> names the `RELATED_IMAGE_*` variable to read, so they can only be changed
+> through the operator's environment.
+>
+> **Upgrading an existing install.** Image overrides on a CR are unaffected,
+> and no write to a CR is refused. An `app_namespace` already on a CR simply
+> stops taking effect; it was only ever valid as the CR's own namespace.
+>
+> **`app_name` needs a check before you upgrade.** Resource names are derived
+> from it — `<app_name>-hub`, `<app_name>-hub-database-volume-claim`,
+> `<app_name>-hub-bucket-volume-claim`, `<app_name>-cache-volume-claim` — and
+> it is now taken from the operator's environment instead of the CR. If a CR
+> set an `app_name` that differs from the operator's `APP_NAME`, the upgraded
+> operator derives different names, creates fresh PersistentVolumeClaims and
+> starts the Hub against empty storage. The old claims are left behind intact,
+> but nothing mounts them.
+>
+> ```sh
+> kubectl get tackle -A -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name}: {.spec.app_name}{"\n"}{end}'
+> ```
+>
+> If that prints nothing after the colon, you are not affected. If it prints a
+> name, set `APP_NAME` to that same value on the operator Deployment or on the
+> Subscription before upgrading, and every derived name stays as it is:
+>
+> ```sh
+> kubectl patch subscription <subscription> -n <namespace> --type merge \
+>   -p '{"spec":{"config":{"env":[{"name":"APP_NAME","value":"<the app_name from above>"}]}}}'
+> ```
+>
+> A merge patch replaces `spec.config.env` whole, so include any entries
+> already there.
 >
 > Values in the CR spec are no longer evaluated as Jinja templates, so a
 > setting containing `{{ ... }}` is now taken literally rather than rendered

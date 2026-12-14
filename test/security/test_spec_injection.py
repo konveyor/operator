@@ -221,6 +221,60 @@ class DerivedDefaultTest(unittest.TestCase):
                     "the image variables are settable from the CR, so README.md "
                     "has to say so and say what they fall back to")
 
+    IMAGE_ROW = re.compile(
+        r"^> \| `([a-z0-9_]+_fqin)` \| `(RELATED_IMAGE_[A-Z0-9_]+)` \|$", re.M)
+
+    @staticmethod
+    def consumed_images():
+        """Image variables the role actually reads, and the variables it does not.
+
+        A *_fqin nothing interpolates is not an override: a CR can set it and
+        nothing happens. The curated agentic content images work that way --
+        they are chosen by the konveyor.io/related-image annotation on each
+        default object, which names an environment variable directly.
+        """
+        used = set()
+        for path in list((ROLE / "templates").rglob("*.j2")) + \
+                    list((ROLE / "tasks").rglob("*.yml")):
+            text = path.read_text()
+            used |= {name for name in defaults() if name.endswith("_fqin")
+                     and re.search(rf"\b{name}\b", text)}
+        return used
+
+    def test_the_documented_image_table_matches_the_role(self):
+        # The table tells users which CR field overrides which image. Getting
+        # a row wrong sends someone to an environment variable that does not
+        # exist, and omitting a row hides an override that works.
+        readme = (ROOT / "README.md").read_text()
+        documented = dict(self.IMAGE_ROW.findall(readme))
+        self.assertEqual(
+            sorted(documented), sorted(self.consumed_images()),
+            "every image variable the role reads needs a row in README.md, "
+            "and only those")
+        for name, environment in sorted(documented.items()):
+            with self.subTest(variable=name):
+                self.assertEqual(
+                    re.findall(r"RELATED_IMAGE_[A-Z0-9_]+", str(defaults()[name])),
+                    [environment],
+                    f"README.md says {name} comes from {environment}")
+
+    def test_image_variables_the_role_ignores_are_called_out(self):
+        # Silently ignoring a documented-looking field is worse than not
+        # having it, so the ones that do nothing are named in README.md.
+        readme = (ROOT / "README.md").read_text()
+        inert = sorted({name for name in defaults() if name.endswith("_fqin")}
+                       - self.consumed_images())
+        self.assertTrue(inert, "expected some *_fqin to be unused by the role")
+        for name in inert:
+            with self.subTest(variable=name):
+                named = name in readme
+                # the five per-language agent images are listed as a wildcard
+                covered = named or (name.startswith("agentic_agent_")
+                                    and "`agentic_agent_*_fqin`" in readme)
+                self.assertTrue(
+                    covered,
+                    f"{name} is not read by the role; README.md has to say so")
+
     def test_image_overrides_are_not_pinned(self):
         # The other half of the allowlist: these have to stay settable, and a
         # pin would silently stop a CR override from taking effect rather than
