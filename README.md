@@ -381,8 +381,12 @@ If operator defaults need to be altered, the Tackle CR spec can be customized to
 > against it:
 >
 > ```sh
-> APP_NAME=$(kubectl get deploy -n <operator-namespace> -l name=tackle-operator \
->   -o jsonpath='{.items[0].spec.template.spec.containers[0].env[?(@.name=="APP_NAME")].value}')
+> # by name, not by label: the Deployment carries no labels of its own, so a
+> # label selector silently matches nothing and the check below would then
+> # compare every CR against the wrong name. Stop here if this command fails.
+> APP_NAME=$(kubectl get deploy tackle-operator -n <operator-namespace> \
+>   -o jsonpath='{.spec.template.spec.containers[*].env[?(@.name=="APP_NAME")].value}') &&
+> echo "operator APP_NAME: ${APP_NAME:-<unset, so tackle>}" &&
 > kubectl get tackle -A -o json | jq -r --arg current "${APP_NAME:-tackle}" '
 >   .items[]
 >   | (.spec.app_name // $current) as $effective
@@ -409,24 +413,64 @@ If operator defaults need to be altered, the Tackle CR spec can be customized to
 > If the effective names differ — possible under `MultiNamespace`, where one
 > operator reconciles CRs in several namespaces while `APP_NAME` is a single
 > operator-wide setting — then no one `APP_NAME` preserves them all, and
-> setting it to one of them changes every other installation. Name the objects
-> on each CR instead, which stays settable, using that installation's existing
-> names:
+> setting it to one of them renames everything in every other installation.
+> Name the objects on each CR instead, which stays settable. Replace `alpha`
+> below with that installation's existing `app_name`:
 >
 > ```yaml
 > spec:
->   hub_secret_name: <app_name>-hub
->   hub_database_volume_claim_name: <app_name>-hub-database-volume-claim
->   hub_bucket_volume_claim_name: <app_name>-hub-bucket-volume-claim
->   cache_data_volume_claim_name: <app_name>-cache-volume-claim
->   # only where Kai is enabled
->   kai_database_volume_claim_name: <app_name>-hub-kai-database-volume-claim
+>   # these five hold state: get them wrong and the workload starts empty
+>   hub_service_name: alpha-hub                 # also the Hub Secret, and
+>                                               # the hub, bucket and kai claims
+>   cache_data_volume_claim_name: alpha-cache-volume-claim
+>   pathfinder_database_service_name: alpha-pathfinder-postgresql
+>   # the rest only keep names and the Route URL stable, and avoid orphans
+>   ui_service_name: alpha-ui
+>   ui_route_name: alpha
+>   ui_ingress_name: alpha
+>   ui_serviceaccount_name: alpha-ui
+>   hub_serviceaccount_name: alpha-hub
+>   hub_task_sa: alpha-hub
+>   cache_data_volume_name: alpha-cache-data
+>   analyzer_service_name: alpha-analyzer-addon
+>   language_discovery_service_name: alpha-language-discovery-addon
+>   platform_service_name: alpha-platform-addon
+>   pathfinder_service_name: alpha-pathfinder
+>   provider_java_service_name: alpha-java-extension
+>   provider_c_sharp_service_name: alpha-csharp-extension
+>   provider_go_service_name: alpha-go-extension
+>   provider_nodejs_service_name: alpha-nodejs-extension
+>   provider_python_service_name: alpha-python-extension
 > ```
 >
-> Either way, do it before the upgraded operator first reconciles the CR. Check
-> the names against what is really in the namespace rather than deriving them,
-> and confirm afterwards that the Hub pod mounts the claims you expect and that
-> `<app_name>-hub` still carries its original `passphrase`.
+> Every other name is derived from one of these, so this restores all 37 that
+> `app_name` would otherwise change. Apply it **before** upgrading: under the
+> current operator these values equal what is already deployed, so applying
+> them changes nothing.
+>
+> **One thing no override can preserve**, because `app_name` is reserved: the
+> Hub and UI Deployments carry `app.kubernetes.io/part-of: <app_name>` in
+> `spec.selector.matchLabels`, and a Deployment's selector is immutable. After
+> the upgrade the operator will try to set `part-of: <new app_name>` and the
+> API server will refuse it, so reconciliation fails with `field is immutable`
+> until those two Deployments are recreated:
+>
+> ```sh
+> # after upgrading. The data is in the PersistentVolumeClaims and the Hub
+> # Secret, not in the Deployment.
+> kubectl delete deploy alpha-hub alpha-ui -n <namespace>
+> kubectl wait --for=delete pod -l app.kubernetes.io/part-of=alpha -n <namespace> --timeout=5m
+> ```
+>
+> Wait for the pods to go before the operator recreates them. The Hub database
+> and bucket claims are `ReadWriteOnce`, so on a multi-node cluster a
+> replacement Hub scheduled elsewhere stays `Pending` on a multi-attach error
+> until the old pod has released the volume. The `Recreate` strategy only
+> orders pods within one Deployment; it does nothing across a delete.
+>
+> Either way, check the names against what is really in the namespace rather
+> than deriving them, and confirm afterwards that the Hub pod mounts the claims
+> you expect and that the Hub Secret still carries its original `passphrase`.
 >
 > Values in the CR spec are no longer evaluated as Jinja templates, so a
 > setting containing `{{ ... }}` is now taken literally rather than rendered
