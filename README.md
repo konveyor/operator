@@ -391,12 +391,15 @@ If operator defaults need to be altered, the Tackle CR spec can be customized to
 >   .items[]
 >   | (.spec.app_name // $current) as $effective
 >   | [.spec | to_entries[]
->      | select(.key | test("_volume_claim_name$|^hub_secret_name$")) | .key] as $set
+>      | select(.key | test("_name$") and (. != "app_name")) | .key] as $set
 >   | "\(.metadata.namespace)/\(.metadata.name)\t\($effective)\t\(if ($set|length) == 0 then "-" else ($set|join(",")) end)"'
 > ```
 >
-> The second column is the effective name; the third names any claim or Secret
-> the CR already pins for itself, which stays settable and needs nothing done.
+> The second column is the effective name. The third lists every object name
+> the CR already sets for itself — a claim, a Secret, or a root such as
+> `hub_service_name` that others derive from. Those stay settable and keep
+> their current values, so leave them alone; it is only the names the CR does
+> *not* set that follow `app_name`.
 >
 > If every effective name is the same, set `APP_NAME` to it on the operator
 > Deployment or Subscription before upgrading and every derived name stays as
@@ -414,59 +417,25 @@ If operator defaults need to be altered, the Tackle CR spec can be customized to
 > operator reconciles CRs in several namespaces while `APP_NAME` is a single
 > operator-wide setting — then no one `APP_NAME` preserves them all, and
 > setting it to one of them renames everything in every other installation.
-> Name the objects on each CR instead, which stays settable. Replace `alpha`
-> below with that installation's existing `app_name`:
 >
-> ```yaml
-> spec:
->   # these five hold state: get them wrong and the workload starts empty
->   hub_service_name: alpha-hub                 # also the Hub Secret, and
->                                               # the hub, bucket and kai claims
->   cache_data_volume_claim_name: alpha-cache-volume-claim
->   pathfinder_database_service_name: alpha-pathfinder-postgresql
->   # the rest only keep names and the Route URL stable, and avoid orphans
->   ui_service_name: alpha-ui
->   ui_route_name: alpha
->   ui_ingress_name: alpha
->   ui_serviceaccount_name: alpha-ui
->   hub_serviceaccount_name: alpha-hub
->   hub_task_sa: alpha-hub
->   cache_data_volume_name: alpha-cache-data
->   analyzer_service_name: alpha-analyzer-addon
->   language_discovery_service_name: alpha-language-discovery-addon
->   platform_service_name: alpha-platform-addon
->   pathfinder_service_name: alpha-pathfinder
->   provider_java_service_name: alpha-java-extension
->   provider_c_sharp_service_name: alpha-csharp-extension
->   provider_go_service_name: alpha-go-extension
->   provider_nodejs_service_name: alpha-nodejs-extension
->   provider_python_service_name: alpha-python-extension
-> ```
+> There is no per-CR way out of this. Naming the objects on the CR gets the
+> volume claims and the Hub Secret back, but `app_name` itself is reserved and
+> several things are built from it directly, with no setting in between:
 >
-> Every other name is derived from one of these, so this restores all 37 that
-> `app_name` would otherwise change. Apply it **before** upgrading: under the
-> current operator these values equal what is already deployed, so applying
-> them changes nothing.
+> * The six `<app_name>-*` NetworkPolicies. Old and new would both exist, and
+>   turning `feature_isolate_namespace` off later deletes only the new set.
+> * The Keycloak realm in the IdentityProvider issuer,
+>   `.../auth/realms/<app_name>`, and its `clientId`, `<app_name>-ui`. Both
+>   would point at a realm that does not exist, so logins fail.
+> * `app.kubernetes.io/part-of`, which is in the Hub, UI and agentic
+>   Deployment `spec.selector.matchLabels`. A selector is immutable, so those
+>   updates are refused with `field is immutable` until each Deployment is
+>   deleted and recreated.
 >
-> **One thing no override can preserve**, because `app_name` is reserved: the
-> Hub and UI Deployments carry `app.kubernetes.io/part-of: <app_name>` in
-> `spec.selector.matchLabels`, and a Deployment's selector is immutable. After
-> the upgrade the operator will try to set `part-of: <new app_name>` and the
-> API server will refuse it, so reconciliation fails with `field is immutable`
-> until those two Deployments are recreated:
->
-> ```sh
-> # after upgrading. The data is in the PersistentVolumeClaims and the Hub
-> # Secret, not in the Deployment.
-> kubectl delete deploy alpha-hub alpha-ui -n <namespace>
-> kubectl wait --for=delete pod -l app.kubernetes.io/part-of=alpha -n <namespace> --timeout=5m
-> ```
->
-> Wait for the pods to go before the operator recreates them. The Hub database
-> and bucket claims are `ReadWriteOnce`, so on a multi-node cluster a
-> replacement Hub scheduled elsewhere stays `Pending` on a multi-attach error
-> until the old pod has released the volume. The `Recreate` strategy only
-> orders pods within one Deployment; it does nothing across a delete.
+> Split them into separate operator installations instead — one per namespace,
+> in `OwnNamespace` or `SingleNamespace` mode, each with its own `APP_NAME` set
+> to that installation's effective name. Every name is then preserved and
+> nothing above applies.
 >
 > Either way, check the names against what is really in the namespace rather
 > than deriving them, and confirm afterwards that the Hub pod mounts the claims

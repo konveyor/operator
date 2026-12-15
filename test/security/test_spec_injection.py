@@ -405,50 +405,52 @@ class DerivedDefaultTest(unittest.TestCase):
             sorted(claims - set(self.STATEFUL)), [],
             "a volume claim the role derives is missing from the upgrade note")
 
-    def test_the_documented_overrides_really_preserve_every_derived_name(self):
-        # The migration offers a block of overrides for installations whose
-        # app_name cannot be preserved through APP_NAME. If it misses one
-        # root, every name derived from that root silently changes and the
-        # installation loses whatever the renamed object was holding -- which
-        # is how the kai and pathfinder claims were missed the first time.
-        import jinja2
-
-        readme = re.sub(r"(?m)^> ?", "", (ROOT / "README.md").read_text())
-        block = next((b for b in re.findall(r"```yaml\nspec:\n(.*?)```", readme, re.S)
-                      if "hub_service_name" in b), None)
-        self.assertIsNotNone(block, "the migration must offer a block of overrides")
-        overrides = yaml.safe_load("spec:\n" + re.sub(r"(?m)\s*#.*$", "", block))["spec"]
-
-        environment = jinja2.Environment(undefined=jinja2.ChainableUndefined)
-
-        def resolve(app_name, extra=None):
-            values = dict(defaults(), app_name=app_name, **(extra or {}))
-            out = {}
-            for key, value in values.items():
-                text = str(value)
-                for _ in range(12):
-                    if "{{" not in text:
-                        break
-                    try:
-                        text = environment.from_string(text).render(**values)
-                    except jinja2.TemplateError:
-                        break  # a lookup(); not a name we can or need to check
-                out[key] = text
-            return out
-
-        before, after = resolve("alpha"), resolve("tackle", overrides)
-        # app_name itself is reserved, and only ends up in a label value
-        changed = sorted(
-            key for key in before
-            if before[key] != after[key] and key != "app_name"
-            and "{{" not in before[key] and "{{" not in after[key])
+    def test_the_networkpolicies_named_from_app_name_are_counted_right(self):
+        # These are named straight from app_name in the template, with no
+        # variable in between, so no CR override can preserve them -- which is
+        # why the migration note has to say how many there are and the note
+        # cannot be checked against a variable. The same list is hard-coded
+        # again in the cleanup loop, so the two can drift.
+        template = (ROLE / "templates/networkpolicy.yml.j2").read_text()
+        rendered = set(re.findall(r"(?m)^\s*name:\s*\{\{ *app_name *\}\}(\S*)", template))
+        tasks = (ROLE / "tasks/main.yml").read_text()
+        cleaned = set(re.findall(r'(?m)^\s*- "\{\{ app_name \}\}(\S*)"', tasks))
         self.assertEqual(
-            changed, [],
-            "these names still change after applying the overrides README.md "
-            f"documents, so the migration loses them: {changed}")
-        self.assertNotIn(
-            "app_name", overrides,
-            "app_name is reserved; offering it as an override would not work")
+            sorted(rendered), sorted(cleaned),
+            "networkpolicy.yml.j2 and the cleanup loop in tasks/main.yml name "
+            "different policies, so turning feature_isolate_namespace off "
+            "would leave some behind")
+        readme = re.sub(r"(?m)^> ?", "", (ROOT / "README.md").read_text())
+        counted = re.search(
+            r"The (\w+) `<app_name>-\*` NetworkPolicies", readme)
+        self.assertIsNotNone(counted, "the migration note must count them")
+        words = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
+                 "seven": 7, "eight": 8, "nine": 9, "ten": 10}
+        self.assertEqual(
+            words.get(counted.group(1)), len(rendered),
+            f"README.md says {counted.group(1)}, the template defines "
+            f"{len(rendered)}")
+
+    def test_every_deployment_keyed_on_app_name_is_named_in_the_note(self):
+        # app.kubernetes.io/part-of is app_name, and in a selector it is
+        # immutable, so each of these has to be deleted and recreated. A
+        # Deployment added later would hit the same wall silently.
+        keyed = set()
+        for path in sorted((ROLE / "templates").rglob("*.j2")):
+            text = path.read_text()
+            if "kind: Deployment" not in text:
+                continue  # only a Deployment's selector is immutable
+            for selector in re.findall(
+                    r"(?ms)^\s*selector:\n\s*matchLabels:\n((?:\s+\S.*\n)+?)(?=\s*\S+:)",
+                    text):
+                if "app_name" in selector:
+                    keyed.add(path.stem.replace(".yaml", "").replace(".yml", ""))
+        self.assertEqual(
+            sorted(keyed), ["deployment", "deployment-hub", "deployment-ui"],
+            "a Deployment selector keyed on app_name was added or removed; the "
+            f"migration note names the Hub, UI and agentic ones only: {sorted(keyed)}")
+        readme = (ROOT / "README.md").read_text()
+        self.assertIn("Hub, UI and agentic", readme)
 
     def test_image_overrides_are_not_pinned(self):
         # The other half of the allowlist: these have to stay settable, and a
