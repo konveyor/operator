@@ -115,6 +115,11 @@ spec:
       kind: Schema
       name: schemas.tackle.konveyor.io
       version: v1alpha1
+    - description: Service Account
+      displayName: Service Account
+      kind: ServiceAccount
+      name: serviceaccounts.tackle.konveyor.io
+      version: v1alpha1
     - description: Tackle
       displayName: Tackle
       kind: Tackle
