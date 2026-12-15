@@ -31,8 +31,12 @@ spec:
    kai_llm_provider. When kai_llm_provider is empty its model_provider is
    dropped above, and a model_provider left in kai_llm_model_specific_kwargs
    survives the merge below -- so the provider can be Azure while the endpoint
-   went out under base_url, which AzureChatOpenAI refuses. #}
-{% set kai_llm_effective_provider = kai_llm_init.get('model_provider') or (kai_llm_model_specific_kwargs | default({}, true)).get('model_provider') or '' %}
+   went out under base_url, which AzureChatOpenAI refuses. init_chat_model
+   also reads the provider from a "provider:model" prefix on the model when no
+   model_provider is given, so that prefix is the last place to look. #}
+{% set kai_llm_model_value = kai_llm_init.get('model') or (kai_llm_model_specific_kwargs | default({}, true)).get('model') or '' %}
+{% set kai_llm_model_prefix = (kai_llm_model_value | string).split(':')[0] if ':' in (kai_llm_model_value | string) else '' %}
+{% set kai_llm_effective_provider = kai_llm_init.get('model_provider') or (kai_llm_model_specific_kwargs | default({}, true)).get('model_provider') or kai_llm_model_prefix or '' %}
 {% set kai_llm_url_key = {'azure_openai': 'azure_endpoint', 'bedrock': 'endpoint_url'}.get(kai_llm_effective_provider | string, 'base_url') %}
 {% if 'base_url' in kai_llm_init and kai_llm_url_key != 'base_url' %}
 {% set kai_llm_init = kai_llm_init | dict2items | rejectattr('key', 'equalto', 'base_url') | items2dict | combine({kai_llm_url_key: kai_llm_init['base_url']}) %}

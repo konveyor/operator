@@ -17,7 +17,9 @@ metadata:
     app.kubernetes.io/part-of: {{ app_name | string | to_json }}
     app: {{ app_name | string | to_json }}
 spec:
-  ingressClassName: {{ ui_ingress_class_name | string | to_json }}
+{# null, not "", when unset: Kubernetes validates a non-null ingressClassName
+   as a DNS subdomain and rejects "", whereas null omits the class. #}
+  ingressClassName: {{ ui_ingress_class_name | string | to_json if (ui_ingress_class_name | default('', true) | string | length) > 0 else 'null' }}
   
   tls:
     - {}

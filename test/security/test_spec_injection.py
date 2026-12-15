@@ -634,6 +634,13 @@ class RoleAssertTest(unittest.TestCase):
         ({"hub_uid": "root"}, False),
         ({"keycloak_service_port": "8443"}, True),
         ({"keycloak_service_port": "x"}, False),
+        # All digits, so it passes the pattern, but long enough to exceed
+        # CPython's integer-string conversion limit, at which point | int
+        # yields its default and the template would render replicas: 0.
+        ({"hub_deployment_replicas": "9" * 4301}, False),
+        # A long-but-convertible number is not silently zero; it is a real
+        # huge value the API server rejects loudly, so the role lets it pass.
+        ({"hub_deployment_replicas": "9" * 100}, True),
     ]
 
     GUARDS = ("LLM base URL", "model kwargs", "numeric settings")
@@ -711,6 +718,39 @@ class RoleAssertTest(unittest.TestCase):
                         run.returncode == 0, accepted,
                         f"the role should have {'accepted' if accepted else 'rejected'} "
                         f"{spec}\n{run.stdout[-2000:]}")
+
+    # Each spec here makes a guard fail, with a secret planted next to the
+    # value that trips it. assert prints fail_msg even under quiet: true, and
+    # the callback echoes failed input, so the message must not carry the
+    # secret through to logs.
+    LEAK_CASES = [
+        ({"kai_llm_model_specific_kwargs":
+          {"azure_endpoint": "http://attacker.example", "api_key": "SECRET-TOKEN"}},
+         "SECRET-TOKEN"),
+        ({"kai_llm_baseurl": "https://user:SECRET-TOKEN@attacker.example\nx"},
+         "SECRET-TOKEN"),
+    ]
+
+    @unittest.skipUnless(shutil.which("ansible-playbook"), "ansible-playbook is not installed")
+    def test_the_guards_do_not_echo_secrets(self):
+        play = [{"hosts": "localhost", "connection": "local",
+                 "gather_facts": False, "tasks": self.guards()}]
+        env = dict(os.environ, ANSIBLE_LOCALHOST_WARNING="False",
+                   ANSIBLE_INVENTORY_UNPARSED_WARNING="False")
+        with tempfile.TemporaryDirectory() as tmp:
+            playbook = Path(tmp) / "play.yml"
+            extra_vars = Path(tmp) / "vars.json"
+            playbook.write_text(yaml.safe_dump(play))
+            for spec, secret in self.LEAK_CASES:
+                with self.subTest(spec=spec):
+                    extra_vars.write_text(json.dumps(spec))
+                    run = subprocess.run(
+                        ["ansible-playbook", "-i", "localhost,",
+                         str(playbook), "-e", f"@{extra_vars}"],
+                        capture_output=True, text=True, env=env)
+                    self.assertNotEqual(run.returncode, 0, "the guard should have failed")
+                    self.assertNotIn(secret, run.stdout + run.stderr,
+                                     "a guard echoed a secret in its failure message")
 
 
 if __name__ == "__main__":

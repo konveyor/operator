@@ -34,10 +34,12 @@
       # newline, so without this the role would accept a value the API server
       # rejects.
       - "'\n' not in (kai_llm_baseurl | string)"
+    # The value is deliberately not echoed: a URL can carry credentials in its
+    # userinfo (https://user:secret@host), and a failed assert prints fail_msg
+    # even with quiet: true.
     fail_msg: >-
-      kai_llm_baseurl ({{ kai_llm_baseurl }}) must be an http:// or https://
-      URL containing no characters that could terminate the YAML scalar it is
-      rendered into.
+      kai_llm_baseurl must be an http:// or https:// URL containing no
+      characters that could terminate the YAML scalar it is rendered into.
     quiet: true
   vars:
     llm_baseurl_pattern: '^$|^https?://[-A-Za-z0-9._~:/?#\[\]@!$&()*+,;=%]+$'
@@ -63,11 +65,15 @@
         | map('lower') | map('regex_replace', '[^a-z]', '')
         | select('search', '(url|baseuri|endpoint|apibase)')
         | list | length == 0
+    # Only the key names are reported, never the mapping: a rejected endpoint
+    # often sits next to an api_key, and a failed assert prints fail_msg even
+    # with quiet: true.
     fail_msg: >-
       kai_llm_model_specific_kwargs must be a mapping and must not name an
       endpoint; set kai_llm_baseurl instead, which is validated and is
-      translated to the key the configured provider expects. Got
-      {{ kai_llm_model_specific_kwargs }}.
+      translated to the key the configured provider expects.
+      {% if kai_llm_model_specific_kwargs is mapping %}Keys present:
+      {{ kai_llm_model_specific_kwargs.keys() | list | join(', ') }}.{% endif %}
     quiet: true
   when: kai_llm_model_specific_kwargs is defined
 
@@ -85,9 +91,15 @@
   ansible.builtin.assert:
     that:
       - lookup('vars', item, default='0') | string is match('^[0-9]+$')
+      # A run of digits long enough to pass the pattern can still exceed
+      # CPython's integer-string conversion limit, at which point | int gives
+      # its default rather than raising -- so a 4301-nine value would render
+      # as 0 just like "oops" does. int(-1) makes that failure a sentinel
+      # (-1) the pattern can never produce, and the check rejects it.
+      - (lookup('vars', item, default='0') | int(-1)) >= 0
     fail_msg: >-
       {{ item }} ({{ lookup('vars', item, default='') }}) must be a
-      non-negative whole number.
+      non-negative whole number the operator can render as an integer.
     quiet: true
   loop:
     - hub_deployment_replicas
