@@ -452,6 +452,59 @@ class DerivedDefaultTest(unittest.TestCase):
         readme = (ROOT / "README.md").read_text()
         self.assertIn("Hub, UI and agentic", readme)
 
+    SAMPLE_CRS = {"items": [
+        {"metadata": {"namespace": "ns-a", "name": "t"},
+         "spec": {"appName": "alpha"}},
+        {"metadata": {"namespace": "ns-b", "name": "t"},
+         "spec": {"app_name": "beta", "kaiLlmBaseurl": "http://x"}},
+        {"metadata": {"namespace": "ns-c", "name": "t"}, "spec": {}},
+        {"metadata": {"namespace": "ns-d", "name": "t"},
+         "spec": {"hub_service_name": "custom-hub"}},
+        # both spellings: the conversion collides on app_name and which wins
+        # is iteration order, so the check reports the modern spelling and
+        # README.md tells the reader to remove the other before upgrading
+        {"metadata": {"namespace": "ns-e", "name": "t"},
+         "spec": {"app_name": "gamma", "appName": "delta"}},
+    ]}
+
+    @staticmethod
+    def readme_jq(matching):
+        """The jq program from the README snippet containing `matching`."""
+        readme = re.sub(r"(?m)^> ?", "", (ROOT / "README.md").read_text())
+        for block in re.findall(r"```sh\n(.*?)```", readme, re.S):
+            if matching in block:
+                program = re.search(r"jq -r (?:--arg \w+ \S+ )?'(.*?)'\n", block, re.S)
+                return program.group(1) if program else None
+        return None
+
+    @unittest.skipUnless(shutil.which("jq"), "jq is not installed")
+    def test_the_documented_checks_run_and_say_the_right_thing(self):
+        # These two snippets are the whole upgrade procedure. Both have been
+        # wrong before -- a selector that matched nothing, and an effective
+        # name that ignored the legacy camelCase spelling -- and neither
+        # failure announces itself, so run them rather than reading them.
+        for matching, expected in (
+                # effective name: appName still counts, a silent CR inherits
+                ("as $effective",
+                 ["ns-a/t\talpha\t-", "ns-b/t\tbeta\t-", "ns-c/t\ttackle\t-",
+                  "ns-d/t\ttackle\thub_service_name",
+                  # app_name wins over the legacy appName where both are set
+                  "ns-e/t\tgamma\t-"]),
+                # camelCase keys, which stop taking effect on upgrade
+                ("select(test(\"[A-Z]\"))",
+                 ["ns-a/t: appName", "ns-b/t: kaiLlmBaseurl",
+                  "ns-e/t: appName"]),
+        ):
+            with self.subTest(snippet=matching):
+                program = self.readme_jq(matching)
+                self.assertIsNotNone(program, f"README.md lost the {matching} check")
+                run = subprocess.run(
+                    ["jq", "-r", "--arg", "current", "tackle", program],
+                    input=json.dumps(self.SAMPLE_CRS),
+                    capture_output=True, text=True)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertEqual(run.stdout.split("\n")[:len(expected)], expected)
+
     def test_image_overrides_are_not_pinned(self):
         # The other half of the allowlist: these have to stay settable, and a
         # pin would silently stop a CR override from taking effect rather than

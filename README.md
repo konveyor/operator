@@ -374,11 +374,12 @@ If operator defaults need to be altered, the Tackle CR spec can be customized to
 > (`kai-db-secret` and `kai-api-keys` are fixed names and are unaffected, as
 > are the TLS serving certificates, which are reissued.)
 >
-> What matters is each CR's *effective* `app_name`: its own value, or the
-> operator's current `APP_NAME` where the CR does not set one. A CR that is
-> silent today is still pinned to a name, so leave it out of the comparison and
-> you will change it. Read the operator's current value, then list every CR
-> against it:
+> What matters is each CR's *effective* `app_name`: its own `app_name`, or a
+> legacy camelCase `appName` (which the current operator still folds into
+> `app_name`, and this one does not — see below), or the operator's current
+> `APP_NAME` where the CR sets neither. A CR that is silent today is still
+> pinned to a name, so leave it out of the comparison and you will change it.
+> Read the operator's current value, then list every CR against it:
 >
 > ```sh
 > # by name, not by label: the Deployment carries no labels of its own, so a
@@ -389,7 +390,7 @@ If operator defaults need to be altered, the Tackle CR spec can be customized to
 > echo "operator APP_NAME: ${APP_NAME:-<unset, so tackle>}" &&
 > kubectl get tackle -A -o json | jq -r --arg current "${APP_NAME:-tackle}" '
 >   .items[]
->   | (.spec.app_name // $current) as $effective
+>   | (.spec.app_name // .spec.appName // $current) as $effective
 >   | [.spec | to_entries[]
 >      | select(.key | test("_name$") and (. != "app_name")) | .key] as $set
 >   | "\(.metadata.namespace)/\(.metadata.name)\t\($effective)\t\(if ($set|length) == 0 then "-" else ($set|join(",")) end)"'
@@ -441,11 +442,36 @@ If operator defaults need to be altered, the Tackle CR spec can be customized to
 > than deriving them, and confirm afterwards that the Hub pod mounts the claims
 > you expect and that the Hub Secret still carries its original `passphrase`.
 >
-> Values in the CR spec are no longer evaluated as Jinja templates, so a
-> setting containing `{{ ... }}` is now taken literally rather than rendered
-> inside the operator pod. A camelCase spelling of a setting is no longer
-> folded into its snake_case name, so `kaiLlmBaseurl` has no effect where
-> `kai_llm_baseurl` does. `kai_llm_baseurl` accepts `http://` and `https://`;
+> **Convert any camelCase setting to snake_case before upgrading.** The
+> current operator folds a camelCase spec key into the snake_case variable of
+> the same name, so `appName` has been working as `app_name` and
+> `kaiLlmBaseurl` as `kai_llm_baseurl`. That conversion runs *after* admission,
+> which is what lets a camelCase spelling walk past every control in the CRD
+> schema, so this release turns it off. The cost is that a camelCase key that
+> was taking effect now does nothing, silently. Find them:
+>
+> ```sh
+> kubectl get tackle -A -o json | jq -r '
+>   .items[]
+>   | [.spec | keys[] | select(test("[A-Z]"))] as $camel
+>   | select($camel | length > 0)
+>   | "\(.metadata.namespace)/\(.metadata.name): \($camel | join(" "))"'
+> ```
+>
+> Rename each key printed to its snake_case form — `appName` to `app_name`,
+> `kaiLlmBaseurl` to `kai_llm_baseurl` — and do it before upgrading, while
+> both spellings still mean the same thing. An `appName` left in place also
+> makes the effective-name check above report the wrong name.
+>
+> If a CR carries *both* spellings of one setting, delete the camelCase one
+> first and confirm the installation still looks right. The conversion makes
+> them collide on the same variable and which of the two survives is not
+> defined, so the value in use today may be either; the check above assumes
+> the snake_case one.
+>
+> Values in the CR spec are no longer evaluated as Jinja templates either, so
+> a setting containing `{{ ... }}` is now taken literally rather than rendered
+> inside the operator pod. `kai_llm_baseurl` accepts `http://` and `https://`;
 > prefer `https://` for anything outside the cluster, since the provider API
 > key is sent to that host.
 >

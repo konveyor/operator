@@ -200,6 +200,31 @@ class LLMParamsTest(unittest.TestCase):
                 # and under no other spelling, or the provider sees two
                 self.assertEqual(self.ENDPOINT_KEYS & set(params), {key})
 
+    def test_the_key_follows_the_provider_that_actually_arrives(self):
+        # kai_llm_provider is not necessarily the provider init_chat_model
+        # sees. When it is empty its model_provider is dropped from the
+        # params, and a model_provider left in kai_llm_model_specific_kwargs
+        # survives the merge -- so keying the endpoint off kai_llm_provider
+        # would hand Azure a base_url, which AzureChatOpenAI refuses.
+        for provider, kwargs, expected in (
+                ("", {"model_provider": "azure_openai"}, "azure_endpoint"),
+                ("", {"model_provider": "bedrock"}, "endpoint_url"),
+                ("", {"model_provider": "openai"}, "base_url"),
+                ("", {}, "base_url"),
+                # an explicit provider still wins over the kwarg
+                ("openai", {"model_provider": "azure_openai"}, "base_url"),
+                ("azure_openai", {"model_provider": "openai"}, "azure_endpoint"),
+        ):
+            with self.subTest(provider=provider, kwargs=kwargs):
+                params = self.params(
+                    kai_llm_provider=provider,
+                    kai_llm_params={"model": "a-model",
+                                    "model_provider": provider or None,
+                                    "base_url": "https://endpoint.example/v1"},
+                    kai_llm_model_specific_kwargs=kwargs)
+                self.assertEqual(self.ENDPOINT_KEYS & set(params), {expected})
+                self.assertEqual(params[expected], "https://endpoint.example/v1")
+
     def test_an_unset_endpoint_adds_no_key(self):
         params = self.params(
             kai_llm_provider="azure_openai",
