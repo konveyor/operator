@@ -2,11 +2,11 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: "{{ agentic_component_name }}-metrics-ca"
-  namespace: "{{ app_namespace }}"
+  name: {{ (agentic_component_name ~ '-metrics-ca') | string | to_json }}
+  namespace: {{ app_namespace | string | to_json }}
   labels:
-    app.kubernetes.io/name: "{{ agentic_component_name }}-metrics"
-    app.kubernetes.io/component: "{{ agentic_component_name }}"
-    app.kubernetes.io/part-of: "{{ app_name }}"
+    app.kubernetes.io/name: {{ (agentic_component_name ~ '-metrics') | string | to_json }}
+    app.kubernetes.io/component: {{ agentic_component_name | string | to_json }}
+    app.kubernetes.io/part-of: {{ app_name | string | to_json }}
   annotations:
     service.beta.openshift.io/inject-cabundle: "true"

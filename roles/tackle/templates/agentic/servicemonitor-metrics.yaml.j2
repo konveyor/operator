@@ -2,18 +2,18 @@
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
-  name: "{{ agentic_component_name }}-metrics"
-  namespace: "{{ app_namespace }}"
+  name: {{ (agentic_component_name ~ '-metrics') | string | to_json }}
+  namespace: {{ app_namespace | string | to_json }}
   labels:
-    app.kubernetes.io/name: "{{ agentic_component_name }}-metrics"
-    app.kubernetes.io/component: "{{ agentic_component_name }}"
-    app.kubernetes.io/part-of: "{{ app_name }}"
+    app.kubernetes.io/name: {{ (agentic_component_name ~ '-metrics') | string | to_json }}
+    app.kubernetes.io/component: {{ agentic_component_name | string | to_json }}
+    app.kubernetes.io/part-of: {{ app_name | string | to_json }}
 spec:
   selector:
     matchLabels:
-      app.kubernetes.io/name: "{{ agentic_component_name }}-metrics"
-      app.kubernetes.io/component: "{{ agentic_component_name }}"
-      app.kubernetes.io/part-of: "{{ app_name }}"
+      app.kubernetes.io/name: {{ (agentic_component_name ~ '-metrics') | string | to_json }}
+      app.kubernetes.io/component: {{ agentic_component_name | string | to_json }}
+      app.kubernetes.io/part-of: {{ app_name | string | to_json }}
   endpoints:
     - port: https
       path: /metrics
@@ -22,11 +22,11 @@ spec:
       authorization:
         type: Bearer
         credentials:
-          name: "{{ agentic_component_name }}-metrics-token"
+          name: {{ (agentic_component_name ~ '-metrics-token') | string | to_json }}
           key: token
       tlsConfig:
-        serverName: "{{ agentic_component_name }}-metrics.{{ app_namespace }}.svc"
+        serverName: {{ (agentic_component_name ~ '-metrics.' ~ app_namespace ~ '.svc') | string | to_json }}
         ca:
           configMap:
-            name: "{{ agentic_component_name }}-metrics-ca"
+            name: {{ (agentic_component_name ~ '-metrics-ca') | string | to_json }}
             key: service-ca.crt
