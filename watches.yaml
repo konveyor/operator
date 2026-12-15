@@ -4,4 +4,11 @@
   group: tackle.konveyor.io
   kind: Tackle
   role: tackle
+
+  # markUnsafe wraps spec string values as AnsibleUnsafe so that Jinja embedded
+  # in them is never evaluated. It defaults to false. Without it, a CR author
+  # who can set any variable the role renders -- app_name, for example, which is
+  # interpolated into nearly every template -- achieves arbitrary code execution
+  # inside the operator pod with a value such as "{{ lookup('pipe', '...') }}".
+  markUnsafe: true
 #+kubebuilder:scaffold:watch

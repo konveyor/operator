@@ -2,19 +2,19 @@
 kind: Extension
 apiVersion: tackle.konveyor.io/v1alpha1
 metadata:
-  name: {{ provider_java_name }}
-  namespace: {{ app_namespace }}
+  name: {{ provider_java_name | string | to_json }}
+  namespace: {{ app_namespace | string | to_json }}
   labels:
-    app.kubernetes.io/name: {{ provider_java_service_name }}
-    app.kubernetes.io/component: {{ provider_java_component_name }}
-    app.kubernetes.io/part-of: {{ app_name }}
+    app.kubernetes.io/name: {{ provider_java_service_name | string | to_json }}
+    app.kubernetes.io/component: {{ provider_java_component_name | string | to_json }}
+    app.kubernetes.io/part-of: {{ app_name | string | to_json }}
 spec:
-  addon: ^({{ analyzer_name }}|{{ tech_discovery_name }})$
+  addon: {{ ("^(" ~ analyzer_name ~ "|" ~ tech_discovery_name ~ ")$") | string | to_json }}
   selector: tag:Language=Java || !tag:Language
   container:
-    name: {{ provider_java_name }}
-    image: {{ provider_java_image_fqin }}
-    imagePullPolicy: {{ image_pull_policy }}
+    name: {{ provider_java_name | string | to_json }}
+    image: {{ provider_java_image_fqin | string | to_json }}
+    imagePullPolicy: {{ image_pull_policy | string | to_json }}
     args:
     - --port
     - $(PORT)
@@ -22,7 +22,7 @@ spec:
     - name: PORT
       value: ${seq:8000}
     - name: MAVEN_OPTS
-      value: -Dmaven.repo.local={{ cache_mount_path }}/m2
+      value: {{ ("-Dmaven.repo.local=" ~ cache_mount_path ~ "/m2") | string | to_json }}
     - name: JAVA_TOOL_OPTIONS
       value: >
         -Declipse.log.console=true
@@ -30,11 +30,11 @@ spec:
         -Dorg.eclipse.jdt.ls.log.level=ALL
     resources:
       limits:
-        cpu: {{ provider_java_container_limits_cpu }}
-        memory: {{ provider_java_container_limits_memory }}
+        cpu: {{ provider_java_container_limits_cpu | string | to_json }}
+        memory: {{ provider_java_container_limits_memory | string | to_json }}
       requests:
-        cpu: {{ provider_java_container_requests_cpu }}
-        memory: {{ provider_java_container_requests_memory }}
+        cpu: {{ provider_java_container_requests_cpu | string | to_json }}
+        memory: {{ provider_java_container_requests_memory | string | to_json }}
   metadata:
     resources:
     - selector: identity:kind=maven
@@ -47,7 +47,7 @@ spec:
       - name: value
         key: maven.insecure
     provider:
-      name: {{ provider_java_name }}
+      name: {{ provider_java_name | string | to_json }}
       address: localhost:$(PORT)
       initConfig:
       - providerSpecificConfig:
@@ -55,27 +55,27 @@ spec:
           mavenIndexPath: /usr/local/etc/maven-index.txt
           depOpenSourceLabelsFile: /usr/local/etc/maven.default.index
           lspServerPath: /jdtls/bin/jdtls
-          disableMavenSearch: {{ disable_maven_search }}
+          disableMavenSearch: {{ disable_maven_search | bool | to_json }}
           mavenInsecure: $(maven.insecure)
           mavenSettingsFile: $(maven.settings.path)
-          mavenCacheDir: {{ cache_mount_path }}/m2
+          mavenCacheDir: {{ (cache_mount_path ~ "/m2") | string | to_json }}
 ---
 kind: Extension
 apiVersion: tackle.konveyor.io/v1alpha1
 metadata:
-  name: {{ provider_go_name }}
-  namespace: {{ app_namespace }}
+  name: {{ provider_go_name | string | to_json }}
+  namespace: {{ app_namespace | string | to_json }}
   labels:
-    app.kubernetes.io/name: {{ provider_go_service_name }}
-    app.kubernetes.io/component: {{ provider_go_component_name }}
-    app.kubernetes.io/part-of: {{ app_name }}
+    app.kubernetes.io/name: {{ provider_go_service_name | string | to_json }}
+    app.kubernetes.io/component: {{ provider_go_component_name | string | to_json }}
+    app.kubernetes.io/part-of: {{ app_name | string | to_json }}
 spec:
-  addon: ^({{ analyzer_name }}|{{ tech_discovery_name }})$
+  addon: {{ ("^(" ~ analyzer_name ~ "|" ~ tech_discovery_name ~ ")$") | string | to_json }}
   selector: tag:Language=Go
   container:
-    name: {{ provider_go_name }}
-    image: {{ provider_go_image_fqin }}
-    imagePullPolicy: {{ image_pull_policy }}
+    name: {{ provider_go_name | string | to_json }}
+    image: {{ provider_go_image_fqin | string | to_json }}
+    imagePullPolicy: {{ image_pull_policy | string | to_json }}
     args:
     - --port
     - $(PORT)
@@ -84,11 +84,11 @@ spec:
       value: ${seq:8000}
     resources:
       limits:
-        cpu: {{ provider_go_container_limits_cpu }}
-        memory: {{ provider_go_container_limits_memory }}
+        cpu: {{ provider_go_container_limits_cpu | string | to_json }}
+        memory: {{ provider_go_container_limits_memory | string | to_json }}
       requests:
-        cpu: {{ provider_go_container_requests_cpu }}
-        memory: {{ provider_go_container_requests_memory }}
+        cpu: {{ provider_go_container_requests_cpu | string | to_json }}
+        memory: {{ provider_go_container_requests_memory | string | to_json }}
   metadata:
     provider:
       address: localhost:$(PORT)
@@ -96,24 +96,24 @@ spec:
       - providerSpecificConfig:
           workspaceFolders:
           - $(builtin.location)
-      name: {{ provider_go_name }}
+      name: {{ provider_go_name | string | to_json }}
 ---
 kind: Extension
 apiVersion: tackle.konveyor.io/v1alpha1
 metadata:
-  name: {{ provider_python_name }}
-  namespace: {{ app_namespace }}
+  name: {{ provider_python_name | string | to_json }}
+  namespace: {{ app_namespace | string | to_json }}
   labels:
-    app.kubernetes.io/name: {{ provider_python_service_name }}
-    app.kubernetes.io/component: {{ provider_python_component_name }}
-    app.kubernetes.io/part-of: {{ app_name }}
+    app.kubernetes.io/name: {{ provider_python_service_name | string | to_json }}
+    app.kubernetes.io/component: {{ provider_python_component_name | string | to_json }}
+    app.kubernetes.io/part-of: {{ app_name | string | to_json }}
 spec:
-  addon: ^({{ analyzer_name }}|{{ tech_discovery_name }})$
+  addon: {{ ("^(" ~ analyzer_name ~ "|" ~ tech_discovery_name ~ ")$") | string | to_json }}
   selector: tag:Language=Python
   container:
-    name: {{ provider_python_name }}
-    image: {{ provider_python_image_fqin }}
-    imagePullPolicy: {{ image_pull_policy }}
+    name: {{ provider_python_name | string | to_json }}
+    image: {{ provider_python_image_fqin | string | to_json }}
+    imagePullPolicy: {{ image_pull_policy | string | to_json }}
     args:
     - --port
     - $(PORT)
@@ -122,11 +122,11 @@ spec:
       value: ${seq:8000}
     resources:
       limits:
-        cpu: {{ provider_python_container_limits_cpu }}
-        memory: {{ provider_python_container_limits_memory }}
+        cpu: {{ provider_python_container_limits_cpu | string | to_json }}
+        memory: {{ provider_python_container_limits_memory | string | to_json }}
       requests:
-        cpu: {{ provider_python_container_requests_cpu }}
-        memory: {{ provider_python_container_requests_memory }}
+        cpu: {{ provider_python_container_requests_cpu | string | to_json }}
+        memory: {{ provider_python_container_requests_memory | string | to_json }}
   metadata:
     provider:
       address: localhost:$(PORT)
@@ -139,24 +139,24 @@ spec:
           dependencyFolders:
           - examples/python/__pycache__
           - examples/python/.venv
-      name: {{ provider_python_name }}
+      name: {{ provider_python_name | string | to_json }}
 ---
 kind: Extension
 apiVersion: tackle.konveyor.io/v1alpha1
 metadata:
-  name: {{ provider_nodejs_name }}
-  namespace: {{ app_namespace }}
+  name: {{ provider_nodejs_name | string | to_json }}
+  namespace: {{ app_namespace | string | to_json }}
   labels:
-    app.kubernetes.io/name: {{ provider_nodejs_service_name }}
-    app.kubernetes.io/component: {{ provider_nodejs_component_name }}
-    app.kubernetes.io/part-of: {{ app_name }}
+    app.kubernetes.io/name: {{ provider_nodejs_service_name | string | to_json }}
+    app.kubernetes.io/component: {{ provider_nodejs_component_name | string | to_json }}
+    app.kubernetes.io/part-of: {{ app_name | string | to_json }}
 spec:
-  addon: ^({{ analyzer_name }}|{{ tech_discovery_name }})$
+  addon: {{ ("^(" ~ analyzer_name ~ "|" ~ tech_discovery_name ~ ")$") | string | to_json }}
   selector: tag:Language=TypeScript
   container:
-    name: {{ provider_nodejs_name }}
-    image: {{ provider_nodejs_image_fqin }}
-    imagePullPolicy: {{ image_pull_policy }}
+    name: {{ provider_nodejs_name | string | to_json }}
+    image: {{ provider_nodejs_image_fqin | string | to_json }}
+    imagePullPolicy: {{ image_pull_policy | string | to_json }}
     args:
     - --port
     - $(PORT)
@@ -165,11 +165,11 @@ spec:
       value: ${seq:8000}
     resources:
       limits:
-        cpu: {{ provider_nodejs_container_limits_cpu }}
-        memory: {{ provider_nodejs_container_limits_memory }}
+        cpu: {{ provider_nodejs_container_limits_cpu | string | to_json }}
+        memory: {{ provider_nodejs_container_limits_memory | string | to_json }}
       requests:
-        cpu: {{ provider_nodejs_container_requests_cpu }}
-        memory: {{ provider_nodejs_container_requests_memory }}
+        cpu: {{ provider_nodejs_container_requests_cpu | string | to_json }}
+        memory: {{ provider_nodejs_container_requests_memory | string | to_json }}
   metadata:
     provider:
       address: localhost:$(PORT)
@@ -187,19 +187,19 @@ spec:
 kind: Extension
 apiVersion: tackle.konveyor.io/v1alpha1
 metadata:
-  name: {{ provider_c_sharp_name }}
-  namespace: {{ app_namespace }}
+  name: {{ provider_c_sharp_name | string | to_json }}
+  namespace: {{ app_namespace | string | to_json }}
   labels:
-    app.kubernetes.io/name: {{ provider_c_sharp_service_name }}
-    app.kubernetes.io/component: {{ provider_c_sharp_component_name }}
-    app.kubernetes.io/part-of: {{ app_name }}
+    app.kubernetes.io/name: {{ provider_c_sharp_service_name | string | to_json }}
+    app.kubernetes.io/component: {{ provider_c_sharp_component_name | string | to_json }}
+    app.kubernetes.io/part-of: {{ app_name | string | to_json }}
 spec:
-  addon: ^({{ analyzer_name }}|{{ tech_discovery_name }})$
+  addon: {{ ("^(" ~ analyzer_name ~ "|" ~ tech_discovery_name ~ ")$") | string | to_json }}
   selector: tag:Language=C#
   container:
-    name: {{ provider_c_sharp_name }}
-    image: {{ provider_c_sharp_image_fqin }}
-    imagePullPolicy: {{ image_pull_policy }}
+    name: {{ provider_c_sharp_name | string | to_json }}
+    image: {{ provider_c_sharp_image_fqin | string | to_json }}
+    imagePullPolicy: {{ image_pull_policy | string | to_json }}
     args:
     - --port
     - $(PORT)
@@ -208,14 +208,14 @@ spec:
       value: ${seq:8000}
     resources:
       limits:
-        cpu: {{ provider_c_sharp_container_limits_cpu }}
-        memory: {{ provider_c_sharp_container_limits_memory }}
+        cpu: {{ provider_c_sharp_container_limits_cpu | string | to_json }}
+        memory: {{ provider_c_sharp_container_limits_memory | string | to_json }}
       requests:
-        cpu: {{ provider_c_sharp_container_requests_cpu }}
-        memory: {{ provider_c_sharp_container_requests_memory }}
+        cpu: {{ provider_c_sharp_container_requests_cpu | string | to_json }}
+        memory: {{ provider_c_sharp_container_requests_memory | string | to_json }}
   metadata:
     provider:
-      name: {{ provider_c_sharp_name }}
+      name: {{ provider_c_sharp_name | string | to_json }}
       address: localhost:$(PORT)
       initConfig:
       - providerSpecificConfig:

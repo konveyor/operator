@@ -2,92 +2,95 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ ui_deployment_name }}
-  namespace: {{ app_namespace }}
+  name: {{ ui_deployment_name | string | to_json }}
+  namespace: {{ app_namespace | string | to_json }}
   labels:
-    app.kubernetes.io/name: {{ ui_service_name }}
-    app.kubernetes.io/component: {{ ui_component_name }}
-    app.kubernetes.io/part-of: {{ app_name }}
+    app.kubernetes.io/name: {{ ui_service_name | string | to_json }}
+    app.kubernetes.io/component: {{ ui_component_name | string | to_json }}
+    app.kubernetes.io/part-of: {{ app_name | string | to_json }}
   annotations:
     app.openshift.io/connects-to: >-
       [
-        { "apiVersion": "apps/v1", "kind": "Deployment", "name": "{{ hub_deployment_name }}" }
+        { "apiVersion": "apps/v1", "kind": "Deployment", "name": {{ hub_deployment_name | string | to_json }} }
       ]
 spec:
-  replicas: {{ ui_deployment_replicas }}
+{# null or "" would render replicas: 0 through | int, scaling the Deployment
+   to nothing where 0.11 defaulted to 1; int(-1) leaves a non-numeric value
+   for the API server to reject rather than silently zeroing it. #}
+  replicas: {{ (1 if ui_deployment_replicas is none or ui_deployment_replicas == '' else ui_deployment_replicas) | int(-1) | to_json }}
   selector:
     matchLabels:
-      app.kubernetes.io/name: {{ ui_service_name }}
-      app.kubernetes.io/component: {{ ui_component_name }}
-      app.kubernetes.io/part-of: {{ app_name }}
+      app.kubernetes.io/name: {{ ui_service_name | string | to_json }}
+      app.kubernetes.io/component: {{ ui_component_name | string | to_json }}
+      app.kubernetes.io/part-of: {{ app_name | string | to_json }}
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: {{ ui_service_name }}
-        app.kubernetes.io/component: {{ ui_component_name }}
-        app.kubernetes.io/part-of: {{ app_name }}
-        app: {{ app_name }}
-        role: {{ ui_service_name }}
+        app.kubernetes.io/name: {{ ui_service_name | string | to_json }}
+        app.kubernetes.io/component: {{ ui_component_name | string | to_json }}
+        app.kubernetes.io/part-of: {{ app_name | string | to_json }}
+        app: {{ app_name | string | to_json }}
+        role: {{ ui_service_name | string | to_json }}
     spec:
       containers:
-        - name: {{ ui_container_name }}
-          image: "{{ ui_image_fqin }}"
-          imagePullPolicy: "{{ image_pull_policy }}"
+        - name: {{ ui_container_name | string | to_json }}
+          image: {{ ui_image_fqin | string | to_json }}
+          imagePullPolicy: {{ image_pull_policy | string | to_json }}
           env:
             - name: APP_NAME
-              value: "{{ app_name }}"
+              value: {{ app_name | string | to_json }}
             - name: PROFILE
-              value: "{{ app_profile }}"
+              value: {{ app_profile | string | to_json }}
             - name: VERSION
-              value: "{{ app_version }}"
+              value: {{ app_version | string | to_json }}
             - name: UI_INGRESS_PROXY_BODY_SIZE
-              value: '{{ui_ingress_proxy_body_size}}'
+              value: {{ ui_ingress_proxy_body_size | string | to_json }}
             - name: TACKLE_HUB_URL
-              value: "{{ hub_url }}"
+              value: {{ hub_url | string | to_json }}
             - name: AUTH_REQUIRED
-              value: "{{ feature_auth_required | string | lower }}"
+              value: {{ feature_auth_required | string | lower | string | to_json }}
             - name: AGENTIC_ENABLED
-              value: "{{ agentic_enabled | string | lower }}"
+              value: {{ agentic_enabled | string | lower | string | to_json }}
             - name: AGENTIC_STEER_ENABLED
-              value: "{{ agentic_steer_enabled | string | lower }}"
+              value: {{ agentic_steer_enabled | string | lower | string | to_json }}
             - name: OIDC_ISSUER
-              value: "{{ hub_url }}/oidc"
+              value: {{ (hub_url ~ "/oidc") | string | to_json }}
             - name: OIDC_CLIENT_ID
               value: "web-ui"
 {% if keycloak_detected|bool %}
             - name: KEYCLOAK_SERVER_URL
-              value: "{{ keycloak_service_url }}"
+              value: {{ keycloak_service_url | string | to_json }}
 {% endif %}
             - name: NODE_EXTRA_CA_CERTS
-              value: {{ ui_node_extra_ca_certs }}
+              value: {{ ui_node_extra_ca_certs | string | to_json }}
 {% if ui_tls_enabled|bool %}
             - name: UI_TLS_ENABLED
               value: 'true'
             - name: UI_TLS_CERTIFICATE
-              value: "/var/run/secrets/{{ ui_tls_secret_name }}/tls.crt"
+              value: {{ ("/var/run/secrets/" ~ ui_tls_secret_name ~ "/tls.crt") | string | to_json }}
             - name: UI_TLS_KEY
-              value: "/var/run/secrets/{{ ui_tls_secret_name }}/tls.key"
+              value: {{ ("/var/run/secrets/" ~ ui_tls_secret_name ~ "/tls.key") | string | to_json }}
 {% else %}
             - name: UI_TLS_ENABLED
               value: 'false'
 {% endif %}
             - name: RWX_SUPPORTED
-              value: "{{ rwx_supported | string | lower }}"
+              value: {{ rwx_supported | string | lower | string | to_json }}
           ports:
-            - containerPort: {{ ui_port }}
+            - containerPort: {{ ui_port | int | to_json }}
               protocol: TCP
           resources:
             limits:
-              cpu: {{ ui_container_limits_cpu }}
-              memory: {{ ui_container_limits_memory }}
+              cpu: {{ ui_container_limits_cpu | string | to_json }}
+              memory: {{ ui_container_limits_memory | string | to_json }}
             requests:
-              cpu: {{ ui_container_requests_cpu }}
-              memory: {{ ui_container_requests_memory }}
+              cpu: {{ ui_container_requests_cpu | string | to_json }}
+              memory: {{ ui_container_requests_memory | string | to_json }}
           livenessProbe:
             httpGet:
               path: /
-              port: {{ ui_port }}
-              scheme: {{ ui_proto|upper }}
+              port: {{ ui_port | int | to_json }}
+              scheme: {{ ui_proto|upper | string | to_json }}
             initialDelaySeconds: 30
             timeoutSeconds: 5
             periodSeconds: 10
@@ -96,8 +99,8 @@ spec:
           readinessProbe:
             httpGet:
               path: /
-              port: {{ ui_port }}
-              scheme: {{ ui_proto|upper }}
+              port: {{ ui_port | int | to_json }}
+              scheme: {{ ui_proto|upper | string | to_json }}
             initialDelaySeconds: 5
             timeoutSeconds: 3
             periodSeconds: 5
@@ -105,20 +108,20 @@ spec:
             failureThreshold: 3
           volumeMounts:
 {% if ui_tls_enabled|bool %}
-            - name: {{ ui_tls_secret_name }}
-              mountPath: /var/run/secrets/{{ ui_tls_secret_name }}
+            - name: {{ ui_tls_secret_name | string | to_json }}
+              mountPath: {{ ("/var/run/secrets/" ~ ui_tls_secret_name) | string | to_json }}
 {% endif %}
 {% if trusted_ca_enabled is defined and trusted_ca_enabled|bool %}
             - name: trusted-ca
               mountPath: /etc/pki/ca-trust/extracted/pem
               readOnly: true
 {% endif %}
-      serviceAccount: {{ ui_serviceaccount_name }}
+      serviceAccount: {{ ui_serviceaccount_name | string | to_json }}
       volumes:
 {% if ui_tls_enabled|bool %}
-        - name: {{ ui_tls_secret_name }}
+        - name: {{ ui_tls_secret_name | string | to_json }}
           secret:
-            secretName: {{ ui_tls_secret_name }}
+            secretName: {{ ui_tls_secret_name | string | to_json }}
             defaultMode: 420
 {% endif %}
 {% if trusted_ca_enabled is defined and trusted_ca_enabled|bool %}

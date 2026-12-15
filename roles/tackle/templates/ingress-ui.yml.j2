@@ -4,20 +4,22 @@ kind: Ingress
 metadata:
   annotations:
 {% if ui_ingress_class_name == 'nginx' %}
-    nginx.ingress.kubernetes.io/proxy-body-size: {{ ui_ingress_proxy_body_size }}
+    nginx.ingress.kubernetes.io/proxy-body-size: {{ ui_ingress_proxy_body_size | string | to_json }}
 {% elif ui_ingress_class_name == 'alb' %}
     alb.ingress.kubernetes.io/target-type: ip
     alb.ingress.kubernetes.io/scheme: internet-facing
 {% endif %}
-  name: {{ ui_ingress_name }}
-  namespace: {{ app_namespace }}
+  name: {{ ui_ingress_name | string | to_json }}
+  namespace: {{ app_namespace | string | to_json }}
   labels:
-    app.kubernetes.io/name: {{ ui_ingress_name }}
+    app.kubernetes.io/name: {{ ui_ingress_name | string | to_json }}
     app.kubernetes.io/component: ingress
-    app.kubernetes.io/part-of: {{ app_name }}
-    app: {{ app_name }}
+    app.kubernetes.io/part-of: {{ app_name | string | to_json }}
+    app: {{ app_name | string | to_json }}
 spec:
-  ingressClassName: {{ ui_ingress_class_name }}
+{# null, not "", when unset: Kubernetes validates a non-null ingressClassName
+   as a DNS subdomain and rejects "", whereas null omits the class. #}
+  ingressClassName: {{ ui_ingress_class_name | string | to_json if (ui_ingress_class_name | default('', true) | string | length) > 0 else 'null' }}
   
   tls:
     - {}
@@ -29,13 +31,13 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: {{ keycloak_service_name }}
+                name: {{ keycloak_service_name | string | to_json }}
                 port:
-                  number: {{ keycloak_service_port }}
+                  number: {{ keycloak_service_port | int | to_json }}
 {% endif %}
           - path: /
 {% if ui_ingress_path_type is defined %}
-            pathType: {{ ui_ingress_path_type }}
+            pathType: {{ ui_ingress_path_type | string | to_json }}
 {% elif ui_ingress_class_name == 'alb' %}
             pathType: Prefix
 {% else %}
@@ -43,6 +45,6 @@ spec:
 {% endif %} 
             backend:
               service:
-                name: {{ ui_service_name }}
+                name: {{ ui_service_name | string | to_json }}
                 port:
-                  number: {{ ui_port }}
+                  number: {{ ui_port | int | to_json }}

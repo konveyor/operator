@@ -2,23 +2,23 @@
 kind: Task
 apiVersion: tackle.konveyor.io/v1alpha1
 metadata:
-  namespace: {{ app_namespace }}
-  name: {{ analyzer_name }}
+  namespace: {{ app_namespace | string | to_json }}
+  name: {{ analyzer_name | string | to_json }}
 spec:
   priority: 10
-  dependencies: [ {{ language_discovery_name }} ]
+  dependencies: {{ [language_discovery_name] | to_json }}
 
 ---
 kind: Task
 apiVersion: tackle.konveyor.io/v1alpha1
 metadata:
-  namespace: {{ app_namespace }}
-  name: {{ tech_discovery_name }}
+  namespace: {{ app_namespace | string | to_json }}
+  name: {{ tech_discovery_name | string | to_json }}
   labels:
     konveyor.io/discovery: "technology"
 spec:
   priority: 1
-  dependencies: [ {{ language_discovery_name }} ]
+  dependencies: {{ [language_discovery_name] | to_json }}
   data:
     mode:
       discovery: true
@@ -34,8 +34,8 @@ spec:
 kind: Task
 apiVersion: tackle.konveyor.io/v1alpha1
 metadata:
-  namespace: {{ app_namespace }}
-  name: {{ language_discovery_name }}
+  namespace: {{ app_namespace | string | to_json }}
+  name: {{ language_discovery_name | string | to_json }}
   labels:
     konveyor.io/discovery: "language"
 spec:
@@ -46,8 +46,8 @@ spec:
 kind: Task
 apiVersion: tackle.konveyor.io/v1alpha1
 metadata:
-  namespace: {{ app_namespace }}
-  name: {{ application_import }}
+  namespace: {{ app_namespace | string | to_json }}
+  name: {{ application_import | string | to_json }}
 spec:
   data:
     action: import
@@ -56,8 +56,8 @@ spec:
 kind: Task
 apiVersion: tackle.konveyor.io/v1alpha1
 metadata:
-  namespace: {{ app_namespace }}
-  name: {{ application_manifest }}
+  namespace: {{ app_namespace | string | to_json }}
+  name: {{ application_manifest | string | to_json }}
 spec:
   data:
     action: fetch
@@ -66,8 +66,8 @@ spec:
 kind: Task
 apiVersion: tackle.konveyor.io/v1alpha1
 metadata:
-  namespace: {{ app_namespace }}
-  name: {{ asset_generation }}
+  namespace: {{ app_namespace | string | to_json }}
+  name: {{ asset_generation | string | to_json }}
 spec:
   data:
     action: generate
