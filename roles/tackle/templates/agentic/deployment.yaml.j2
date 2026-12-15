@@ -6,61 +6,74 @@
 # This is the operator's rendering of the controller Deployment: the container
 # spec mirrors config/manager/manager.yaml (command, args, env, ports, probes,
 # securityContext, default resources). Operator-specific values include the
-# image ({{ agentic_fqin }}, resolved to a digest at bundle time), the
+# image (agentic_fqin, resolved to a digest at bundle time), the
 # name/namespace/labels, ServiceAccount, metrics certificate mount, and
 # default-container annotation. Resource requests and limits are configurable
 # through the operator role defaults and Tackle CR. Keep the default container
 # spec in step with config/manager/manager.yaml when either changes;
 # internal/manifests/deployment_parity_test.go fails the build if they drift.
+#
+# In every template here, render a value with to_json and no quotes around it, so
+# it can only fill its own field, and build longer strings inside the expression.
+# Do not put a template expression in a comment: a newline would end the comment.
+# hack/tests/test_operator_templates.py checks this.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ agentic_component_name }}
-  namespace: "{{ app_namespace }}"
+  name: {{ agentic_component_name | string | to_json }}
+  namespace: {{ app_namespace | string | to_json }}
   labels:
-    app.kubernetes.io/name: {{ agentic_component_name }}
-    app.kubernetes.io/component: {{ agentic_component_name }}
-    app.kubernetes.io/part-of: {{ app_name }}
+    app.kubernetes.io/name: {{ agentic_component_name | string | to_json }}
+    app.kubernetes.io/component: {{ agentic_component_name | string | to_json }}
+    app.kubernetes.io/part-of: {{ app_name | string | to_json }}
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app.kubernetes.io/name: {{ agentic_component_name }}
-      app.kubernetes.io/component: {{ agentic_component_name }}
-      app.kubernetes.io/part-of: {{ app_name }}
+      app.kubernetes.io/name: {{ agentic_component_name | string | to_json }}
+      app.kubernetes.io/component: {{ agentic_component_name | string | to_json }}
+      app.kubernetes.io/part-of: {{ app_name | string | to_json }}
   template:
     metadata:
       annotations:
         kubectl.kubernetes.io/default-container: manager
       labels:
-        app.kubernetes.io/name: {{ agentic_component_name }}
-        app.kubernetes.io/component: {{ agentic_component_name }}
-        app.kubernetes.io/part-of: {{ app_name }}
+        app.kubernetes.io/name: {{ agentic_component_name | string | to_json }}
+        app.kubernetes.io/component: {{ agentic_component_name | string | to_json }}
+        app.kubernetes.io/part-of: {{ app_name | string | to_json }}
     spec:
-      serviceAccountName: {{ agentic_component_name }}
+      serviceAccountName: {{ agentic_component_name | string | to_json }}
       securityContext:
         runAsNonRoot: true
         seccompProfile:
           type: RuntimeDefault
       containers:
         - name: manager
-          image: "{{ agentic_fqin }}"
+          image: {{ agentic_fqin | string | to_json }}
           command:
             - /manager
           args:
             - --leader-elect
             - --health-probe-bind-address=:8081
-            - --metrics-bind-address={{ agentic_metrics_bind_address }}
+            - {{ ('--metrics-bind-address=' ~ agentic_metrics_bind_address) | string | to_json }}
             - --metrics-cert-path=/etc/metrics-certs
-            - --pprof-bind-address={{ agentic_pprof_bind_address }}
-            - --memory-log-interval={{ agentic_memory_log_interval }}
+            - {{ ('--pprof-bind-address=' ~ agentic_pprof_bind_address) | string | to_json }}
+            - {{ ('--memory-log-interval=' ~ agentic_memory_log_interval) | string | to_json }}
           env:
             # The skill loader and the enumeration Job run this same image. The
             # controller cannot read its own image (it deliberately lacks
             # `pods get`), so SKILL_LOADER_IMAGE must be set explicitly and kept
             # equal to the image above (kustomize kept them in sync upstream).
             - name: SKILL_LOADER_IMAGE
-              value: "{{ agentic_fqin }}"
+              value: {{ agentic_fqin | string | to_json }}
+            # The one namespace the controller serves, matching the namespaced
+            # agentic-controller-role. Without it the controller watches every
+            # namespace, which that Role forbids, and never becomes ready: its
+            # log fills with "Failed to watch".
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
           ports:
             - containerPort: 8081
               name: health
@@ -92,16 +105,16 @@ spec:
               readOnly: true
           resources:
             limits:
-              cpu: "{{ agentic_container_limits_cpu }}"
-              memory: "{{ agentic_container_limits_memory }}"
+              cpu: {{ agentic_container_limits_cpu | string | to_json }}
+              memory: {{ agentic_container_limits_memory | string | to_json }}
             requests:
-              cpu: "{{ agentic_container_requests_cpu }}"
-              memory: "{{ agentic_container_requests_memory }}"
+              cpu: {{ agentic_container_requests_cpu | string | to_json }}
+              memory: {{ agentic_container_requests_memory | string | to_json }}
       volumes:
         - name: metrics-certs
           secret:
-            secretName: "{{ agentic_component_name }}-metrics-tls"
+            secretName: {{ (agentic_component_name ~ '-metrics-tls') | string | to_json }}
             # On OpenShift with metrics enabled, kubelet holds the pod in
             # ContainerCreating until service-ca creates this required Secret.
-            optional: {{ (not (openshift_cluster | bool and agentic_metrics_enabled | bool)) | lower }}
+            optional: {{ (not (openshift_cluster | bool and agentic_metrics_enabled | bool)) | to_json }}
       terminationGracePeriodSeconds: 10
