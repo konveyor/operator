@@ -27,6 +27,12 @@
 - name: Configure agentic controller metrics capture
   import_tasks: agentic-metrics.yml
 
+- name: Create agentic controller hub ServiceAccount
+  k8s:
+    state: "{{ agentic_state }}"
+    template: agentic/serviceaccount.yaml.j2
+    merge_type: merge
+
 - name: Create agentic controller Deployment
   k8s:
     state: "{{ agentic_state }}"
