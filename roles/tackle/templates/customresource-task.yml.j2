@@ -13,6 +13,15 @@ kind: Task
 apiVersion: tackle.konveyor.io/v1alpha1
 metadata:
   namespace: {{ app_namespace }}
+  name: {{ analysis_dry_run_name }}
+spec:
+  priority: 1
+
+---
+kind: Task
+apiVersion: tackle.konveyor.io/v1alpha1
+metadata:
+  namespace: {{ app_namespace }}
   name: {{ tech_discovery_name }}
   labels:
     konveyor.io/discovery: "technology"
