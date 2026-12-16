@@ -86,7 +86,7 @@ spec:
             - name: HUB_TOKEN
               valueFrom:
                 secretKeyRef:
-                  name: {{ agentic_token_secret | string | to_json }}
+                  name: {{ (agentic_component_name ~ '-token') | string | to_json }}
                   key: TOKEN
           ports:
             - containerPort: 8081

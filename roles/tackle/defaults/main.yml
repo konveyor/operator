@@ -318,12 +318,6 @@ agentic_enabled: false
 # mirroring the UI's own default.
 agentic_steer_enabled: false
 agentic_component_name: "agentic-controller"
-# Hub ServiceAccount (CR) used by the controller to call the hub API. The name
-# is the hub service account name. The id must be 100-999 (declared by CR). The
-# hub creates the token Secret, which is mounted into the controller pod.
-agentic_serviceaccount_name: "agentic.controller"
-agentic_serviceaccount_id: 100
-agentic_token_secret: "{{ agentic_component_name }}-token"
 agentic_fqin: "{{ lookup('env', 'RELATED_IMAGE_AGENTIC_CONTROLLER') }}"
 # Empty uses the controller's default Gateway verification image.
 agentic_verification_image: ""
