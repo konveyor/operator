@@ -2,39 +2,42 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ hub_deployment_name }}
-  namespace: {{ app_namespace }}
+  name: {{ hub_deployment_name | string | to_json }}
+  namespace: {{ app_namespace | string | to_json }}
   labels:
-    app.kubernetes.io/name: {{ hub_service_name }}
-    app.kubernetes.io/component: {{ hub_component_name }}
-    app.kubernetes.io/part-of: {{ app_name }}
+    app.kubernetes.io/name: {{ hub_service_name | string | to_json }}
+    app.kubernetes.io/component: {{ hub_component_name | string | to_json }}
+    app.kubernetes.io/part-of: {{ app_name | string | to_json }}
   annotations:
     app.openshift.io/connects-to: "[]"
 spec:
-  replicas: {{ hub_deployment_replicas }}
+{# null or "" would render replicas: 0 through | int, scaling the Deployment
+   to nothing where 0.11 defaulted to 1; int(-1) leaves a non-numeric value
+   for the API server to reject rather than silently zeroing it. #}
+  replicas: {{ (1 if hub_deployment_replicas is none or hub_deployment_replicas == '' else hub_deployment_replicas) | int(-1) | to_json }}
   selector:
     matchLabels:
-      app.kubernetes.io/name: {{ hub_service_name }}
-      app.kubernetes.io/component: {{ hub_component_name }}
-      app.kubernetes.io/part-of: {{ app_name }}
+      app.kubernetes.io/name: {{ hub_service_name | string | to_json }}
+      app.kubernetes.io/component: {{ hub_component_name | string | to_json }}
+      app.kubernetes.io/part-of: {{ app_name | string | to_json }}
 {% if hub_deployment_strategy == 'Recreate' %}
   strategy:
-    type: {{ hub_deployment_strategy }}
+    type: {{ hub_deployment_strategy | string | to_json }}
 {% endif %}
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: {{ hub_service_name }}
-        app.kubernetes.io/component: {{ hub_component_name }}
-        app.kubernetes.io/part-of: {{ app_name }}
-        app: {{ app_name }}
-        role: {{ hub_service_name }}
+        app.kubernetes.io/name: {{ hub_service_name | string | to_json }}
+        app.kubernetes.io/component: {{ hub_component_name | string | to_json }}
+        app.kubernetes.io/part-of: {{ app_name | string | to_json }}
+        app: {{ app_name | string | to_json }}
+        role: {{ hub_service_name | string | to_json }}
     spec:
-      serviceAccountName: {{ hub_serviceaccount_name }}
+      serviceAccountName: {{ hub_serviceaccount_name | string | to_json }}
       containers:
-        - name: {{ hub_container_name }}
-          image: "{{ hub_image_fqin }}"
-          imagePullPolicy: "{{ image_pull_policy }}"
+        - name: {{ hub_container_name | string | to_json }}
+          image: {{ hub_image_fqin | string | to_json }}
+          imagePullPolicy: {{ image_pull_policy | string | to_json }}
           env:
             - name: NAMESPACE
               valueFrom:
@@ -42,144 +45,144 @@ spec:
                   apiVersion: v1
                   fieldPath: metadata.namespace
             - name: APP_NAME
-              value: "{{ app_name }}"
+              value: {{ app_name | string | to_json }}
             - name: PROFILE
-              value: "{{ app_profile }}"
+              value: {{ app_profile | string | to_json }}
             - name: VERSION
-              value: "{{ app_version }}"
+              value: {{ app_version | string | to_json }}
             - name: HUB_BASE_URL
-              value: "{{ hub_url }}"
+              value: {{ hub_url | string | to_json }}
 {% if hub_tls_enabled|bool %}
             - name: HUB_TLS_ENABLED
               value: 'true'
             - name: HUB_TLS_CERTIFICATE
-              value: "/var/run/secrets/{{ hub_tls_secret_name }}/tls.crt"
+              value: {{ ("/var/run/secrets/" ~ hub_tls_secret_name ~ "/tls.crt") | string | to_json }}
             - name: HUB_TLS_KEY
-              value: "/var/run/secrets/{{ hub_tls_secret_name }}/tls.key"
+              value: {{ ("/var/run/secrets/" ~ hub_tls_secret_name ~ "/tls.key") | string | to_json }}
 {% else %}
             - name: HUB_TLS_ENABLED
               value: 'false'
 {% endif %}
             - name: ADDON_SECRET_PATH
-              value: "/var/run/secrets/{{ app_name }}-addon"
+              value: {{ ("/var/run/secrets/" ~ app_name ~ "-addon") | string | to_json }}
             - name: ADDON_WORKING_DIR
-              value: "{{ hub_addon_working_path }}"
+              value: {{ hub_addon_working_path | string | to_json }}
             - name: DB_PATH
-              value: "{{ hub_database_volume_path }}/{{ hub_database_filename }}"
+              value: {{ (hub_database_volume_path ~ "/" ~ hub_database_filename) | string | to_json }}
             - name: BUCKET_PATH
-              value: "{{ hub_bucket_volume_path }}"
+              value: {{ hub_bucket_volume_path | string | to_json }}
             - name: BUCKET_PVC
-              value: "{{ hub_bucket_volume_claim_name }}"
+              value: {{ hub_bucket_volume_claim_name | string | to_json }}
             - name: ENCRYPTION_PASSPHRASE
               valueFrom:
                 secretKeyRef:
-                  name: "{{ hub_secret_name }}"
+                  name: {{ hub_secret_name | string | to_json }}
                   key: passphrase
             - name: ADDON_TOKEN
               valueFrom:
                 secretKeyRef:
-                  name: "{{ hub_secret_name }}"
+                  name: {{ hub_secret_name | string | to_json }}
                   key: addon_token
             - name: METRICS_ENABLED
-              value: "{{ hub_metrics_enabled }}"
+              value: {{ hub_metrics_enabled | string | to_json }}
             - name: METRICS_PORT
-              value: "{{ hub_metrics_port }}"
+              value: {{ hub_metrics_port | string | to_json }}
 {% if hub_log_level_master is defined %}
             - name: LOG_MASTER
-              value: "{{ hub_log_level_master }}"
+              value: {{ hub_log_level_master | string | to_json }}
 {% endif %}
 {% if hub_log_level_migration is defined %}
             - name: LOG_MIGRATION
-              value: "{{ hub_log_level_migration }}"
+              value: {{ hub_log_level_migration | string | to_json }}
 {% endif %}
 {% if hub_log_level_web is defined %}
             - name: LOG_WEB
-              value: "{{ hub_log_level_web }}"
+              value: {{ hub_log_level_web | string | to_json }}
 {% endif %}
 {% if hub_log_level_reaper is defined %}
             - name: LOG_REAPER
-              value: "{{ hub_log_level_reaper }}"
+              value: {{ hub_log_level_reaper | string | to_json }}
 {% endif %}
 {% if hub_log_level_task is defined %}
             - name: LOG_TASK
-              value: "{{ hub_log_level_task }}"
+              value: {{ hub_log_level_task | string | to_json }}
 {% endif %}
             - name: AUTH_REQUIRED
-              value: "{{ feature_auth_required | string | lower }}"
+              value: {{ feature_auth_required | string | lower | string | to_json }}
             - name: TASK_SA
-              value: "{{ hub_task_sa }}"
+              value: {{ hub_task_sa | string | to_json }}
 {% if hub_task_reap_created is defined %}
             - name: TASK_REAP_CREATED
-              value: "{{ hub_task_reap_created }}"
+              value: {{ hub_task_reap_created | string | to_json }}
 {% endif %}
 {% if hub_task_reap_succeeded is defined %}
             - name: TASK_REAP_SUCCEEDED
-              value: "{{ hub_task_reap_succeeded }}"
+              value: {{ hub_task_reap_succeeded | string | to_json }}
 {% endif %}
 {% if hub_task_reap_failed is defined %}
             - name: TASK_REAP_FAILED
-              value: "{{ hub_task_reap_failed }}"
+              value: {{ hub_task_reap_failed | string | to_json }}
 {% endif %}
 {% if task_pod_quota is defined %}
             - name: TASK_POD_QUOTA
-              value: "{{ task_pod_quota }}"
+              value: {{ task_pod_quota | string | to_json }}
 {% endif %}
 {% if hub_task_retries is defined %}
             - name: TASK_RETRIES
-              value: "{{ hub_task_retries }}"
+              value: {{ hub_task_retries | string | to_json }}
 {% endif %}
             - name: APIKEY_SECRET
               valueFrom:
                 secretKeyRef:
-                  name: {{ hub_secret_name }}
+                  name: {{ hub_secret_name | string | to_json }}
                   key: apikey-secret
 {% if hub_apikey_lifespan is defined %}
             - name: APIKEY_LIFESPAN
-              value: "{{ hub_apikey_lifespan }}"
+              value: {{ hub_apikey_lifespan | string | to_json }}
 {% endif %}
 {% if hub_auth_cache_lifespan is defined %}
             - name: AUTH_CACHE_LIFESPAN
-              value: "{{ hub_auth_cache_lifespan }}"
+              value: {{ hub_auth_cache_lifespan | string | to_json }}
 {% endif %}
 {% if hub_ldap_auth_lifespan is defined %}
             - name: LDAP_AUTH_LIFESPAN
-              value: "{{ hub_ldap_auth_lifespan }}"
+              value: {{ hub_ldap_auth_lifespan | string | to_json }}
 {% endif %}
 {% if hub_oidc_token_lifespan is defined %}
             - name: OIDC_TOKEN_LIFESPAN
-              value: "{{ hub_oidc_token_lifespan }}"
+              value: {{ hub_oidc_token_lifespan | string | to_json }}
 {% endif %}
 {% if hub_oidc_refresh_token_lifespan is defined %}
             - name: OIDC_REFRESH_TOKEN_LIFESPAN
-              value: "{{ hub_oidc_refresh_token_lifespan }}"
+              value: {{ hub_oidc_refresh_token_lifespan | string | to_json }}
 {% endif %}
 {% if hub_oidc_key_rotation is defined %}
             - name: OIDC_KEY_ROTATION
-              value: "{{ hub_oidc_key_rotation }}"
+              value: {{ hub_oidc_key_rotation | string | to_json }}
 {% endif %}
 {% if kai_llm_proxy_enabled|bool %}
             - name: LLM_PROXY_URL
-              value: "{{ kai_llm_proxy_internal_url }}"
+              value: {{ kai_llm_proxy_internal_url | string | to_json }}
 {% endif %}
             - name: RWX_SUPPORTED
-              value: "{{ rwx_supported | string | lower }}"
+              value: {{ rwx_supported | string | lower | string | to_json }}
 {% if rwx_supported|bool %}
             - name: CACHE_PVC
-              value: "{{ cache_data_volume_claim_name }}"
+              value: {{ cache_data_volume_claim_name | string | to_json }}
             - name: CACHE_PATH
-              value: "{{ cache_mount_path }}"
+              value: {{ cache_mount_path | string | to_json }}
 {% endif %}
 {% if http_proxy|length >0 %}
             - name: HTTP_PROXY
-              value: {{ http_proxy }}
+              value: {{ http_proxy | string | to_json }}
 {% endif %}
 {% if https_proxy|length >0 %}
             - name: HTTPS_PROXY
-              value: {{ https_proxy }}
+              value: {{ https_proxy | string | to_json }}
 {% endif %}
 {% if no_proxy|length >0 %}
             - name: NO_PROXY
-              value: {{ no_proxy }}
+              value: {{ no_proxy | string | to_json }}
 {% endif %}
 {% if feature_analysis_archiver|bool %}
             - name: ANALYSIS_ARCHIVER_ENABLED
@@ -196,76 +199,78 @@ spec:
               value: "false"
 {% endif %}
             - name: KAI_URL
-              value: "{{ kai_url }}"
+              value: {{ kai_url | string | to_json }}
           ports:
-            - containerPort: {{ hub_port }}
+            - containerPort: {{ hub_port | int | to_json }}
               protocol: TCP
           resources:
             limits:
-              cpu: {{ hub_container_limits_cpu }}
-              memory: {{ hub_container_limits_memory }}
+              cpu: {{ hub_container_limits_cpu | string | to_json }}
+              memory: {{ hub_container_limits_memory | string | to_json }}
             requests:
-              cpu: {{ hub_container_requests_cpu }}
-              memory: {{ hub_container_requests_memory }}
+              cpu: {{ hub_container_requests_cpu | string | to_json }}
+              memory: {{ hub_container_requests_memory | string | to_json }}
           securityContext:
-            runAsUser: {{ hub_uid }}
+            runAsUser: {{ hub_uid | int | to_json }}
 # TODO: Add liveness and readiness probes
           volumeMounts:
-            - name: {{ hub_database_volume_name }}
-              mountPath: {{ hub_database_volume_path }}
-            - name: {{ hub_bucket_volume_name }}
-              mountPath: {{ hub_bucket_volume_path }}
+            - name: {{ hub_database_volume_name | string | to_json }}
+              mountPath: {{ hub_database_volume_path | string | to_json }}
+            - name: {{ hub_bucket_volume_name | string | to_json }}
+              mountPath: {{ hub_bucket_volume_path | string | to_json }}
 {% if rwx_supported|bool %}
-            - name: {{ cache_data_volume_name }}
-              mountPath: {{ cache_mount_path }}
+            - name: {{ cache_data_volume_name | string | to_json }}
+              mountPath: {{ cache_mount_path | string | to_json }}
 {% endif %}
 {% if hub_tls_enabled|bool %}
-            - name: {{ hub_tls_secret_name }}
-              mountPath: /var/run/secrets/{{ hub_tls_secret_name }}/tls.crt
+            - name: {{ hub_tls_secret_name | string | to_json }}
+              mountPath: {{ ("/var/run/secrets/" ~ hub_tls_secret_name ~ "/tls.crt") | string | to_json }}
 {% endif %}
 {% if enable_chown_init_container|bool %}
       initContainers:
         - command:
             - bash
             - -c
-            - 'chown -R {{ hub_uid }}:root {{ hub_database_volume_path }} {{ hub_bucket_volume_path }} ||:'
-          image: "{{ hub_image_fqin }}"
-          imagePullPolicy: "{{ image_pull_policy }}"
+            - {{ ("chown -R " ~ (hub_uid | int) ~ ":root "
+                 ~ (hub_database_volume_path | quote) ~ " "
+                 ~ (hub_bucket_volume_path | quote) ~ " ||:") | string | to_json }}
+          image: {{ hub_image_fqin | string | to_json }}
+          imagePullPolicy: {{ image_pull_policy | string | to_json }}
           name: update-perms
           resources:
             limits:
-              cpu: {{ hub_init_container_limits_cpu }}
-              memory: {{ hub_init_container_limits_memory }}
+              cpu: {{ hub_init_container_limits_cpu | string | to_json }}
+              memory: {{ hub_init_container_limits_memory | string | to_json }}
             requests:
-              cpu: {{ hub_init_container_requests_cpu }}
-              memory: {{ hub_init_container_requests_memory }}
+              cpu: {{ hub_init_container_requests_cpu | string | to_json }}
+              memory: {{ hub_init_container_requests_memory | string | to_json }}
           securityContext:
             runAsUser: 0
           volumeMounts:
-            - mountPath: {{ hub_database_volume_path }}
-              name: {{ hub_database_volume_name }}
-            - mountPath: {{ hub_bucket_volume_path }}
-              name: {{ hub_bucket_volume_name }}
+            - mountPath: {{ hub_database_volume_path | string | to_json }}
+              name: {{ hub_database_volume_name | string | to_json }}
+            - mountPath: {{ hub_bucket_volume_path | string | to_json }}
+              name: {{ hub_bucket_volume_name | string | to_json }}
 {% endif %}
 {% if openshift_cluster %}
       securityContext:
-        fsGroup: {{ hub_uid }}
+        fsGroup: {{ hub_uid | int | to_json }}
 {% endif %}
       volumes:
 {% if rwx_supported|bool %}
-        - name: {{ cache_data_volume_name }}
+        - name: {{ cache_data_volume_name | string | to_json }}
           persistentVolumeClaim:
-            claimName: {{ cache_data_volume_claim_name }}
+            claimName: {{ cache_data_volume_claim_name | string | to_json }}
 {% endif %}
-        - name: {{ hub_database_volume_name }}
+        - name: {{ hub_database_volume_name | string | to_json }}
           persistentVolumeClaim:
-            claimName: {{ hub_database_volume_claim_name }}
-        - name: {{ hub_bucket_volume_name }}
+            claimName: {{ hub_database_volume_claim_name | string | to_json }}
+        - name: {{ hub_bucket_volume_name | string | to_json }}
           persistentVolumeClaim:
-            claimName: {{ hub_bucket_volume_claim_name }}
+            claimName: {{ hub_bucket_volume_claim_name | string | to_json }}
 {% if hub_tls_enabled|bool %}
-        - name: {{ hub_tls_secret_name }}
+        - name: {{ hub_tls_secret_name | string | to_json }}
           secret:
-            secretName: {{ hub_tls_secret_name }}
+            secretName: {{ hub_tls_secret_name | string | to_json }}
             defaultMode: 420
 {% endif %}

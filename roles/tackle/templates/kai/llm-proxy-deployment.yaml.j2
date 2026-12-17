@@ -3,7 +3,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: llm-proxy
-  namespace: "{{ app_namespace }}"
+  namespace: {{ app_namespace | string | to_json }}
   labels:
     app.kubernetes.io/name: llm-proxy
     app.kubernetes.io/component: kai
@@ -23,11 +23,11 @@ spec:
         app.kubernetes.io/part-of: tackle
       annotations:
         # Force pod restart when ConfigMap changes
-        checksum/config: "{{ lookup('template', 'kai/llm-proxy-configmap.yaml.j2') | hash('sha256') }}"
+        checksum/config: {{ lookup('template', 'kai/llm-proxy-configmap.yaml.j2') | hash('sha256') | string | to_json }}
     spec:
       containers:
         - name: llm-proxy
-          image: "{{ kai_llm_proxy_image_fqin }}"
+          image: {{ kai_llm_proxy_image_fqin | string | to_json }}
           command: ["/app-root/.venv/bin/llama"]
           args:
             - stack
@@ -72,15 +72,15 @@ spec:
             - name: POSTGRESQL_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: "{{ kai_database_secret_name }}"
+                  name: {{ kai_database_secret_name | string | to_json }}
                   key: POSTGRESQL_PASSWORD
 {% if kai_api_key_secret_status.resources | length > 0 %}
 {% for (key, value) in kai_api_key_secret_status.resources.0.data.items() %}
-            - name: {{ key }}
+            - name: {{ key | string | to_json }}
               valueFrom:
                 secretKeyRef:
-                  name: "{{ kai_api_key_secret_name }}"
-                  key: {{ key }}
+                  name: {{ kai_api_key_secret_name | string | to_json }}
+                  key: {{ key | string | to_json }}
 {% endfor %}
 {% endif %}
           volumeMounts:

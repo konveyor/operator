@@ -5,11 +5,11 @@ apiVersion: tackle.konveyor.io/v1alpha1
 kind: IdpClient
 metadata:
   name: web-ui
-  namespace: {{ app_namespace }}
+  namespace: {{ app_namespace | string | to_json }}
   labels:
     app.kubernetes.io/name: web-ui
     app.kubernetes.io/component: idp-client
-    app.kubernetes.io/part-of: {{ app_name }}
+    app.kubernetes.io/part-of: {{ app_name | string | to_json }}
 spec:
   id: 1
   clientId: web-ui

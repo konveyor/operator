@@ -2,71 +2,71 @@
 kind: Addon
 apiVersion: tackle.konveyor.io/v1alpha1
 metadata:
-  name: {{ analyzer_name }}
-  namespace: {{ app_namespace }}
+  name: {{ analyzer_name | string | to_json }}
+  namespace: {{ app_namespace | string | to_json }}
   labels:
-    app.kubernetes.io/name: {{ analyzer_service_name }}
-    app.kubernetes.io/component: {{ analyzer_component_name }}
-    app.kubernetes.io/part-of: {{ app_name }}
+    app.kubernetes.io/name: {{ analyzer_service_name | string | to_json }}
+    app.kubernetes.io/component: {{ analyzer_component_name | string | to_json }}
+    app.kubernetes.io/part-of: {{ app_name | string | to_json }}
 spec:
-  task: ^({{ analyzer_name }}|{{ tech_discovery_name }})$
+  task: {{ ("^(" ~ analyzer_name ~ "|" ~ tech_discovery_name ~ ")$") | string | to_json }}
   container:
-    name: {{ analyzer_component_name }}
-    image: {{ analyzer_fqin }}
-    imagePullPolicy: {{ image_pull_policy }}
+    name: {{ analyzer_component_name | string | to_json }}
+    image: {{ analyzer_fqin | string | to_json }}
+    imagePullPolicy: {{ image_pull_policy | string | to_json }}
     resources:
       limits:
-        cpu: {{ analyzer_container_limits_cpu }}
-        memory: {{ analyzer_container_limits_memory }}
+        cpu: {{ analyzer_container_limits_cpu | string | to_json }}
+        memory: {{ analyzer_container_limits_memory | string | to_json }}
       requests:
-        cpu: {{ analyzer_container_requests_cpu }}
-        memory: {{ analyzer_container_requests_memory }}
+        cpu: {{ analyzer_container_requests_cpu | string | to_json }}
+        memory: {{ analyzer_container_requests_memory | string | to_json }}
 
 ---
 kind: Addon
 apiVersion: tackle.konveyor.io/v1alpha1
 metadata:
-  name: {{ language_discovery_name }}
-  namespace: {{ app_namespace }}
+  name: {{ language_discovery_name | string | to_json }}
+  namespace: {{ app_namespace | string | to_json }}
   labels:
-    app.kubernetes.io/name: {{ language_discovery_service_name }}
-    app.kubernetes.io/component: {{ language_discovery_component_name }}
-    app.kubernetes.io/part-of: {{ app_name }}
+    app.kubernetes.io/name: {{ language_discovery_service_name | string | to_json }}
+    app.kubernetes.io/component: {{ language_discovery_component_name | string | to_json }}
+    app.kubernetes.io/part-of: {{ app_name | string | to_json }}
 spec:
-  task: {{ language_discovery_name }}
+  task: {{ language_discovery_name | string | to_json }}
   container:
-    name: {{ language_discovery_component_name }}
-    image: {{ language_discovery_fqin }}
-    imagePullPolicy: {{ image_pull_policy }}
+    name: {{ language_discovery_component_name | string | to_json }}
+    image: {{ language_discovery_fqin | string | to_json }}
+    imagePullPolicy: {{ image_pull_policy | string | to_json }}
     resources:
       limits:
-        cpu: {{ language_discovery_container_limits_cpu }}
-        memory: {{ language_discovery_container_limits_memory }}
+        cpu: {{ language_discovery_container_limits_cpu | string | to_json }}
+        memory: {{ language_discovery_container_limits_memory | string | to_json }}
       requests:
-        cpu: {{ language_discovery_container_requests_cpu }}
-        memory: {{ language_discovery_container_requests_memory }}
+        cpu: {{ language_discovery_container_requests_cpu | string | to_json }}
+        memory: {{ language_discovery_container_requests_memory | string | to_json }}
 
 ---
 kind: Addon
 apiVersion: tackle.konveyor.io/v1alpha1
 metadata:
-  name: {{ platform_name }}
-  namespace: {{ app_namespace }}
+  name: {{ platform_name | string | to_json }}
+  namespace: {{ app_namespace | string | to_json }}
   labels:
-    app.kubernetes.io/name: {{ platform_service_name }}
-    app.kubernetes.io/component: {{ platform_component_name }}
-    app.kubernetes.io/part-of: {{ app_name }}
+    app.kubernetes.io/name: {{ platform_service_name | string | to_json }}
+    app.kubernetes.io/component: {{ platform_component_name | string | to_json }}
+    app.kubernetes.io/part-of: {{ app_name | string | to_json }}
 spec:
-  task: ^({{ application_import }}|{{ application_manifest }}|{{ asset_generation }})$
+  task: {{ ("^(" ~ application_import ~ "|" ~ application_manifest ~ "|" ~ asset_generation ~ ")$") | string | to_json }}
   container:
-    name: {{ platform_component_name }}
-    image: {{ platform_fqin }}
-    imagePullPolicy: {{ image_pull_policy }}
+    name: {{ platform_component_name | string | to_json }}
+    image: {{ platform_fqin | string | to_json }}
+    imagePullPolicy: {{ image_pull_policy | string | to_json }}
     resources:
       limits:
-        cpu: {{ platform_container_limits_cpu }}
-        memory: {{ platform_container_limits_memory }}
+        cpu: {{ platform_container_limits_cpu | string | to_json }}
+        memory: {{ platform_container_limits_memory | string | to_json }}
       requests:
-        cpu: {{ platform_container_requests_cpu }}
-        memory: {{ platform_container_requests_memory }}
+        cpu: {{ platform_container_requests_cpu | string | to_json }}
+        memory: {{ platform_container_requests_memory | string | to_json }}
 
