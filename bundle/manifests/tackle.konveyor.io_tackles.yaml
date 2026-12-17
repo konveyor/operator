@@ -33,6 +33,65 @@ spec:
             type: object
           spec:
             description: Spec defines the desired state of the resource.
+            properties:
+              agentic_agent_base_fqin:
+                type: string
+              agentic_agent_csharp_fqin:
+                type: string
+              agentic_agent_go_fqin:
+                type: string
+              agentic_agent_java_fqin:
+                type: string
+              agentic_agent_nodejs_fqin:
+                type: string
+              agentic_fqin:
+                type: string
+              agentic_skills_fqin:
+                type: string
+              analyzer_fqin:
+                type: string
+              app_name:
+                type: string
+              app_namespace:
+                type: string
+              hub_image_fqin:
+                type: string
+              kai_database_image_fqin:
+                type: string
+              kai_fqin:
+                type: string
+              kai_llm_baseurl:
+                description: |-
+                  Base URL of the LLM service used by the Kai solution server
+                  and the llm-proxy. http:// is allowed because in-cluster
+                  model servers (Ollama, vLLM, the test emulator) are commonly
+                  reached over a plain Service URL, which is also the normal
+                  case in a disconnected install; prefer https:// for anything
+                  off-cluster, since the provider API key is sent to this host.
+                  The character set is restricted to what cannot terminate the
+                  YAML scalar this is rendered into.
+                pattern: ^$|^https?://[-A-Za-z0-9._~:/?#\[\]@!$&()*+,;=%]+$
+                type: string
+              kai_llm_proxy_image_fqin:
+                type: string
+              kantra_fqin:
+                type: string
+              language_discovery_fqin:
+                type: string
+              platform_fqin:
+                type: string
+              provider_c_sharp_image_fqin:
+                type: string
+              provider_go_image_fqin:
+                type: string
+              provider_java_image_fqin:
+                type: string
+              provider_nodejs_image_fqin:
+                type: string
+              provider_python_image_fqin:
+                type: string
+              ui_image_fqin:
+                type: string
             type: object
             x-kubernetes-preserve-unknown-fields: true
           status:

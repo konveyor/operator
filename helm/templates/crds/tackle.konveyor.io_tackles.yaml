@@ -36,6 +36,104 @@ spec:
             description: Spec defines the desired state of the resource.
             type: object
             x-kubernetes-preserve-unknown-fields: true
+            # SECURITY: every key of this spec is passed to the Ansible role as
+            # an extra-var, which outranks every other Ansible variable source.
+            # x-kubernetes-preserve-unknown-fields is retained so that the many
+            # supported tuning knobs keep working.
+            #
+            # app_name and app_namespace are operator configuration: they
+            # choose what the operator deploys and where, using the operator's
+            # own credentials. They are pinned in watches.yaml vars:, which
+            # merges after the spec and so wins under any spelling, including
+            # the camelCase forms ansible-operator would otherwise fold into
+            # these same snake_case names. Setting them on a CR has no effect.
+            #
+            # No CEL rule rejects them. A rule on spec as a whole is
+            # re-evaluated on every write, so a CR that already carried one of
+            # these fields could not be written at all after an upgrade -- not
+            # even a label or status patch -- and the operator would never
+            # reconcile it again. Per-property rules avoid that only where CRD
+            # validation ratcheting is available, which is on by default from
+            # Kubernetes 1.30; this CSV supports 1.25. The pin does not depend
+            # on the API server version, and roles/tackle/tasks/main.yml
+            # asserts the namespace it was given is the CR's own, so the
+            # schema is not where this control lives.
+            #
+            # The *_fqin image variables are deliberately NOT locked: setting
+            # one on the CR is a supported way to test an image, and several
+            # Konveyor repos do exactly that in CI. They default to the
+            # operator's RELATED_IMAGE_* environment when the CR is silent.
+            # That does mean a CR author chooses a container image the
+            # operator runs, so the operator must be installed in a namespace
+            # no untrusted user holds edit or admin in -- see the note in
+            # README.md.
+            #
+            # The properties below are declared rather than left to
+            # x-kubernetes-preserve-unknown-fields so that they are typed and
+            # documented, and so kai_llm_baseurl can carry its pattern. CEL
+            # cannot see undeclared fields at all ("Unknown data preserved in
+            # custom resources via x-kubernetes-preserve-unknown-fields is not
+            # accessible in CEL expressions"), so anything added here in future
+            # has to be declared before a rule could reference it.
+            properties:
+              app_name:
+                type: string
+              app_namespace:
+                type: string
+              hub_image_fqin:
+                type: string
+              ui_image_fqin:
+                type: string
+              analyzer_fqin:
+                type: string
+              provider_c_sharp_image_fqin:
+                type: string
+              provider_go_image_fqin:
+                type: string
+              provider_python_image_fqin:
+                type: string
+              provider_nodejs_image_fqin:
+                type: string
+              provider_java_image_fqin:
+                type: string
+              kantra_fqin:
+                type: string
+              language_discovery_fqin:
+                type: string
+              platform_fqin:
+                type: string
+              kai_fqin:
+                type: string
+              kai_database_image_fqin:
+                type: string
+              kai_llm_proxy_image_fqin:
+                type: string
+              agentic_fqin:
+                type: string
+              agentic_agent_base_fqin:
+                type: string
+              agentic_agent_go_fqin:
+                type: string
+              agentic_agent_java_fqin:
+                type: string
+              agentic_agent_csharp_fqin:
+                type: string
+              agentic_agent_nodejs_fqin:
+                type: string
+              agentic_skills_fqin:
+                type: string
+              kai_llm_baseurl:
+                description: |-
+                  Base URL of the LLM service used by the Kai solution server
+                  and the llm-proxy. http:// is allowed because in-cluster
+                  model servers (Ollama, vLLM, the test emulator) are commonly
+                  reached over a plain Service URL, which is also the normal
+                  case in a disconnected install; prefer https:// for anything
+                  off-cluster, since the provider API key is sent to this host.
+                  The character set is restricted to what cannot terminate the
+                  YAML scalar this is rendered into.
+                type: string
+                pattern: '^$|^https?://[-A-Za-z0-9._~:/?#\[\]@!$&()*+,;=%]+$'
           status:
             description: Status defines the observed state of the resource.
             type: object

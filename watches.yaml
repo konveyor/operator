@@ -4,4 +4,100 @@
   group: tackle.konveyor.io
   kind: Tackle
   role: tackle
+
+  # SECURITY -- read this before changing markUnsafe, snakeCaseParameters or
+  # the vars: block below.
+  #
+  # ansible-operator hands every key of the CR spec to the role as an Ansible
+  # extra-var (makeParameters() in ansible-operator-plugins). Extra-vars are the
+  # highest-precedence source in Ansible: they outrank roles/tackle/defaults/,
+  # a roles/tackle/vars/ file, and set_fact. There is therefore NO way to protect
+  # a variable from the CR spec by moving it between those files. The three
+  # mechanisms that do work are the CRD schema (see
+  # helm/templates/crds/tackle.konveyor.io_tackles.yaml), an assert in
+  # roles/tackle/tasks/main.yml, and the keys in this file.
+
+  # markUnsafe wraps spec string values as AnsibleUnsafe so that Jinja embedded
+  # in them is never evaluated. It defaults to false. Without it, a CR author
+  # who can set any variable the role renders -- app_name, for example, which is
+  # interpolated into nearly every template -- achieves arbitrary code execution
+  # inside the operator pod with a value such as "{{ lookup('pipe', '...') }}".
+  markUnsafe: true
+
+  # Why parameters are NOT snake_cased. With the conversion on (the default),
+  # ansible-operator folds a camelCase spec key into the snake_case variable of
+  # the same name *after* admission has run. The CRD therefore cannot see it:
+  # kaiLlmBaseurl is preserved as an unknown field, passes the
+  # kai_llm_baseurl pattern below untouched, and then arrives at the role as
+  # kai_llm_baseurl. Every control that lives in the CRD schema rather than in
+  # vars: is bypassable that way. (The vars: pins are not -- they are merged
+  # last, so they win under any spelling.)
+  #
+  # Turning the conversion off is a no-op for this operator: all 219 variables
+  # in roles/tackle/defaults/main.yml are already lowercase-and-underscore, so
+  # ToSnake is the identity for every one of them, and the CR API is documented
+  # in snake_case throughout. The only camelCase identifiers the role reads are
+  # attributes of cluster objects it fetches, not spec keys. A camelCase spec
+  # key now simply does nothing instead of silently taking effect.
+  snakeCaseParameters: false
+
+  # vars are merged into the parameter set *after* the spec, so they are the one
+  # place a variable can be made non-overridable from the CR.
+  #
+  # This list is deliberately short. The role creates namespaced objects only --
+  # no ClusterRole, no RoleBinding, no cluster-scoped kind -- and every one of
+  # them, and every k8s_info read, is addressed by app_namespace. So for almost
+  # every other variable the worst a hostile CR achieves is a misconfigured
+  # Tackle in a namespace where its author already holds edit, which is to say
+  # nothing they could not do by editing the Deployment directly. Pinning those
+  # would buy no security and would silently ignore settings that existing CRs
+  # legitimately carry. Only values that escape that namespace, or that enforce
+  # a control living elsewhere, are pinned here:
+  #
+  #   app_name / app_namespace  -- reserved to the operator.
+  #   kai_llm_params*           -- carry the validated kai_llm_baseurl.
+  #
+  # Image choice is deliberately absent: setting a *_fqin on the CR is a
+  # supported way to test one, and several Konveyor repos do it in CI. Those
+  # defaults read the operator's RELATED_IMAGE_* environment, which applies
+  # whenever the CR is silent.
+  #
+  # roles/tackle/defaults/main.yml keeps its own definitions of the pinned
+  # variables too, so the role still runs standalone (molecule, test/agentic).
+  # Those defaults are dead weight under the operator because the pins below
+  # win; test/security/test_spec_injection.py fails if the two drift apart.
+  vars:
+    app_name: "{{ lookup('env', 'APP_NAME') or 'tackle' }}"
+    # Derived from the reconciled CR rather than from WATCH_NAMESPACE.
+    # ansible_operator_meta is set after the spec merge, so this is unspoofable,
+    # and it resolves correctly per-CR under MultiNamespace, where
+    # WATCH_NAMESPACE is a comma-separated list that was never a valid value for
+    # the namespace: argument of a k8s task. This is the one variable that
+    # decides which namespace the role writes to, so it is the one variable a
+    # CR must never be able to set.
+    app_namespace: "{{ ansible_operator_meta.namespace }}"
+    # kai_llm_params and kai_llm_params_proxy are rendered verbatim into the
+    # KAI_LLM_PARAMS env var, and they carry base_url. The CRD pattern and the
+    # role assert both validate kai_llm_baseurl -- but a CR that replaces the
+    # whole dict goes round both, because kai_llm_baseurl is then never read,
+    # and the configured LLM API key is sent to a host of the CR author's
+    # choosing. Pinning these two is what makes that validation enforceable.
+    # Per-provider settings still belong on the CR, under
+    # kai_llm_model_specific_kwargs, which roles/tackle/tasks/main.yml checks.
+    kai_llm_params:
+      model: '{{ kai_llm_model }}'
+      model_provider: '{{ kai_llm_provider }}'
+      base_url: '{{ kai_llm_baseurl }}'
+      temperature: '{{ kai_llm_temperature }}'
+      max_tokens: '{{ kai_llm_max_tokens }}'
+      max_retries: '{{ kai_llm_max_retries }}'
+    kai_llm_params_proxy:
+      model: '{{ kai_llm_proxy_provider_id }}/{{ kai_llm_proxy_model_id }}'
+      model_provider: openai_api
+      configurable_fields:
+        temperature: '{{ kai_llm_temperature }}'
+        max_tokens: '{{ kai_llm_max_tokens }}'
+        max_retries: '{{ kai_llm_max_retries }}'
+        base_url: http://llm-proxy.{{ app_namespace }}.svc.cluster.local:8321/v1
+        kwargs: '{{ kai_llm_model_specific_kwargs }}'
 #+kubebuilder:scaffold:watch

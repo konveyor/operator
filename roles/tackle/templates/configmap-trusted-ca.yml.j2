@@ -3,7 +3,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: trusted-ca
-  namespace: {{ app_namespace }}
+  namespace: {{ app_namespace | string | to_json }}
   labels:
     config.openshift.io/inject-trusted-cabundle: "true"
-    app.kubernetes.io/part-of: {{ app_name }}
+    app.kubernetes.io/part-of: {{ app_name | string | to_json }}
