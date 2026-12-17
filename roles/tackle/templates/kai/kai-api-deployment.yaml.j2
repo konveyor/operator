@@ -3,7 +3,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: kai-api
-  namespace: "{{ app_namespace }}"
+  namespace: {{ app_namespace | string | to_json }}
 spec:
   replicas: 1
   selector:
@@ -16,24 +16,42 @@ spec:
     spec:
       containers:
         - name: kai-solution-server
-          image: "{{ kai_fqin }}"
+          image: {{ kai_fqin | string | to_json }}
           ports:
             - containerPort: 8000
           env:
             - name: MOUNT_PATH
               value: /api
             - name: KAI_LLM_PARAMS
-              value: '{{ kai_llm_params | to_json }}'
+{# init_chat_model takes the endpoint as base_url for most providers, but
+   AzureChatOpenAI refuses base_url and wants azure_endpoint, and ChatBedrock
+   ignores it and reads endpoint_url. #}
+{% set kai_llm_init = kai_llm_params | dict2items | rejectattr('value', 'none') | rejectattr('value', 'equalto', '') | items2dict %}
+{# Key off the provider that actually reaches init_chat_model, not off
+   kai_llm_provider. When kai_llm_provider is empty its model_provider is
+   dropped above, and a model_provider left in kai_llm_model_specific_kwargs
+   survives the merge below -- so the provider can be Azure while the endpoint
+   went out under base_url, which AzureChatOpenAI refuses. init_chat_model
+   also reads the provider from a "provider:model" prefix on the model when no
+   model_provider is given, so that prefix is the last place to look. #}
+{% set kai_llm_model_value = kai_llm_init.get('model') or (kai_llm_model_specific_kwargs | default({}, true)).get('model') or '' %}
+{% set kai_llm_model_prefix = (kai_llm_model_value | string).split(':')[0] if ':' in (kai_llm_model_value | string) else '' %}
+{% set kai_llm_effective_provider = kai_llm_init.get('model_provider') or (kai_llm_model_specific_kwargs | default({}, true)).get('model_provider') or kai_llm_model_prefix or '' %}
+{% set kai_llm_url_key = {'azure_openai': 'azure_endpoint', 'bedrock': 'endpoint_url'}.get(kai_llm_effective_provider | string, 'base_url') %}
+{% if 'base_url' in kai_llm_init and kai_llm_url_key != 'base_url' %}
+{% set kai_llm_init = kai_llm_init | dict2items | rejectattr('key', 'equalto', 'base_url') | items2dict | combine({kai_llm_url_key: kai_llm_init['base_url']}) %}
+{% endif %}
+              value: {{ (kai_llm_model_specific_kwargs | default({}, true) | combine(kai_llm_init) | to_json) | to_json }}
 {% if kai_solution_server_enabled|bool %}
             - name: KAI_DB_DSN
-              value: 'postgresql+asyncpg://kai:{{ pg_password }}@{{ kai_database_address }}:5432/kai'
+              value: {{ ("postgresql+asyncpg://kai:" ~ pg_password ~ "@" ~ kai_database_address ~ ":5432/kai") | string | to_json }}
 {% endif %}
 {% if kai_api_key_secret_status.resources | length > 0 %}
 {% for (key, value) in kai_api_key_secret_status.resources.0.data.items() %}
-            - name: {{ key }}
+            - name: {{ key | string | to_json }}
               valueFrom:
                 secretKeyRef:
-                  name: "{{ kai_api_key_secret_name }}"
-                  key: {{ key }}
+                  name: {{ kai_api_key_secret_name | string | to_json }}
+                  key: {{ key | string | to_json }}
 {% endfor %}
 {% endif %}

@@ -3,28 +3,28 @@ kind: NetworkPolicy
 apiVersion: networking.k8s.io/v1
 metadata:
   name: {{ app_name }}-namespace
-  namespace: {{ app_namespace }}
+  namespace: {{ app_namespace | string | to_json }}
   labels:
-    app: {{ app_name }}
+    app: {{ app_name | string | to_json }}
 spec:
   podSelector: {}
   ingress:
   - from:
     - namespaceSelector:
         matchLabels:
-          kubernetes.io/metadata.name: {{ app_namespace }}
+          kubernetes.io/metadata.name: {{ app_namespace | string | to_json }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: {{ app_name }}-external
-  namespace: {{ app_namespace }}
+  namespace: {{ app_namespace | string | to_json }}
   labels:
-    app: {{ app_name }}
+    app: {{ app_name | string | to_json }}
 spec:
   podSelector:
     matchLabels:
-      role: {{ ui_service_name }}
+      role: {{ ui_service_name | string | to_json }}
   ingress:
   - ports:
     - port: 8080
@@ -34,28 +34,28 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: {{ app_name }}-metrics
-  namespace: {{ app_namespace }}
+  namespace: {{ app_namespace | string | to_json }}
   labels:
-    app: {{ app_name }}
+    app: {{ app_name | string | to_json }}
 spec:
   podSelector:
     matchLabels:
-      role: {{ hub_service_name }}
+      role: {{ hub_service_name | string | to_json }}
   ingress:
   - from:
     - namespaceSelector:
         matchLabels:
           network.openshift.io/policy-group: monitoring
   - ports:
-    - port: {{ hub_metrics_port }}
+    - port: {{ hub_metrics_port | int | to_json }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: {{ app_name }}-egress
-  namespace: {{ app_namespace }}
+  namespace: {{ app_namespace | string | to_json }}
   labels:
-    app: {{ app_name }}
+    app: {{ app_name | string | to_json }}
 spec:
   podSelector: {}
   policyTypes:
@@ -77,7 +77,7 @@ spec:
   - to:
     - namespaceSelector:
         matchLabels:
-          kubernetes.io/metadata.name: {{ app_namespace }}
+          kubernetes.io/metadata.name: {{ app_namespace | string | to_json }}
   # Outbound web + Kubernetes API server. 443/80 cover analyzer package-repo
   # pulls and external LLM providers. The host-networked API server is reached
   # via a ClusterIP that DNATs to the node IP, and the CNI matches egress against
@@ -119,9 +119,9 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: {{ app_name }}-deny-all
-  namespace: {{ app_namespace }}
+  namespace: {{ app_namespace | string | to_json }}
   labels:
-    app: {{ app_name }}
+    app: {{ app_name | string | to_json }}
 spec:
   podSelector: {}
   policyTypes:

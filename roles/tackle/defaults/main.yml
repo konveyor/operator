@@ -230,16 +230,16 @@ kai_llm_max_retries: null
 # arbitrary/model specific fields that will be passed through to model init
 kai_llm_model_specific_kwargs: {}
 
+# Passed as keyword arguments to langchain's init_chat_model by the solution
+# server. Unset values are dropped when rendered, and
+# kai_llm_model_specific_kwargs is merged in underneath these.
 kai_llm_params:
   model: "{{ kai_llm_model }}"
   model_provider: "{{ kai_llm_provider }}"
-  # these are additional named fields that will be passed to the model init
-  configurable_fields:
-    temperature: "{{ kai_llm_temperature }}"
-    max_tokens: "{{ kai_llm_max_tokens }}"
-    max_retries: "{{ kai_llm_max_retries }}"
-    base_url: "{{ kai_llm_baseurl }}"
-    kwargs: "{{ kai_llm_model_specific_kwargs }}"
+  base_url: "{{ kai_llm_baseurl }}"
+  temperature: "{{ kai_llm_temperature }}"
+  max_tokens: "{{ kai_llm_max_tokens }}"
+  max_retries: "{{ kai_llm_max_retries }}"
 
 
 # LLM params when using the proxy - points to the local llm-proxy service
