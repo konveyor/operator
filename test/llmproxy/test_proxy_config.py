@@ -1,5 +1,6 @@
 """Render the LLM proxy ConfigMap and exercise the settings checks that guard it."""
 
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -151,8 +152,82 @@ class ProxyConfigTest(AnsibleTestCase):
         self.assertLess(check, names.index("Create LLM Proxy ConfigMap"))
         self.assertLess(check, names.index("Create LLM Proxy Deployment"))
         task = next(t for t in tasks if t.get("name") == "Validate LLM Proxy settings")
-        self.assertEqual(task["include_tasks"], "kai-llm-proxy-validate.yml")
+        self.assertEqual(task["block"][0]["include_tasks"], "kai-llm-proxy-validate.yml")
         self.assertEqual(task["when"], "kai_llm_proxy_enabled | bool")
+
+
+class ReconcileOrderTest(AnsibleTestCase):
+    """Run kai.yml and the agentic tasks the way main.yml does, with settings the proxy rejects."""
+
+    BAD = {"authorization": "Bearer nope"}
+
+    def setUp(self):
+        super().setUp()
+        self.variables.update(
+            {
+                "kai_llm_proxy_enabled": True,
+                "kai_solution_server_enabled": False,
+                "kai_llm_provider": "openai",
+                "kai_llm_model": "gpt-4o",
+                "kai_llm_proxy_headers": self.BAD,
+                "agentic_enabled": False,
+                "agentic_sandbox_crd_present": False,
+            }
+        )
+        self.state = json.loads(self.state_file.read_text())
+        for kind, name in (
+            ("Deployment", "kai-api"),
+            ("Service", "kai-solution-server"),
+            ("Deployment", "agentic-controller"),
+        ):
+            self.state["objects"][kind + "/" + name] = {
+                "kind": kind,
+                "metadata": {"name": name, "namespace": "test"},
+            }
+        self.state["objects"]["Secret/kai-db-secret"] = {
+            "kind": "Secret",
+            "metadata": {"name": "kai-db-secret", "namespace": "test"},
+            "data": {"POSTGRESQL_PASSWORD": "cGFzc3dvcmQ="},
+        }
+        self.state_file.write_text(json.dumps(self.state))
+
+    def reconcile(self, success):
+        main = yaml.safe_load((self.role / "tasks/main.yml").read_text())
+        closing = main[-1]
+        self.assertEqual(closing["name"], "Fail on rejected LLM Proxy settings")
+        return self.run_tasks(
+            [
+                {"import_tasks": str(self.role / "tasks/kai.yml")},
+                {"import_tasks": str(self.role / "tasks/agentic.yml")},
+                closing,
+            ],
+            success=success,
+            failure_text="must be a mapping of valid HTTP header names",
+        )
+
+    def test_rejected_proxy_settings_do_not_block_teardown(self):
+        state = self.reconcile(success=False)
+        objects = state["objects"]
+        self.assertNotIn("Deployment/kai-api", objects)
+        self.assertNotIn("Service/kai-solution-server", objects)
+        self.assertNotIn("Deployment/agentic-controller", objects)
+        self.assertNotIn("Deployment/llm-proxy", objects)
+        self.assertNotIn("ConfigMap/llm-proxy", objects)
+
+    def test_valid_settings_reconcile_cleanly(self):
+        self.variables["kai_llm_proxy_headers"] = HEADERS
+        state = self.reconcile(success=True)
+        self.assertIn("x-gateway-auth", state["objects"]["ConfigMap/llm-proxy"]["data"]["run.yaml"])
+        self.assertIn("Deployment/llm-proxy", state["objects"])
+        self.assertNotIn("Deployment/kai-api", state["objects"])
+
+    def test_disabling_the_proxy_removes_its_config(self):
+        self.variables["kai_llm_proxy_headers"] = HEADERS
+        self.reconcile(success=True)
+        self.variables["kai_llm_proxy_enabled"] = False
+        state = self.reconcile(success=True)
+        self.assertNotIn("ConfigMap/llm-proxy", state["objects"])
+        self.assertNotIn("Deployment/llm-proxy", state["objects"])
 
 
 if __name__ == "__main__":

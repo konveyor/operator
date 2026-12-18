@@ -4,6 +4,7 @@
     kai_common_state: "{{ 'present' if (kai_solution_server_enabled | bool or kai_llm_proxy_enabled | bool) else 'absent' }}"
     kai_llm_proxy_state: "{{ 'present' if kai_llm_proxy_enabled | bool else 'absent' }}"
     kai_solution_server_state: "{{ 'present' if kai_solution_server_enabled | bool else 'absent' }}"
+    kai_llm_proxy_validation_error: ""
 
 - name: Get API key secret
   k8s_info:
@@ -64,25 +65,47 @@
     state: "{{ kai_common_state }}"
     template: kai/kai-db-service.yaml.j2
 
+# A rejected proxy setting must not block the unrelated teardown paths (Kai API,
+# agentic controller), so the failure is recorded here, the proxy tasks below are
+# skipped, and main.yml fails the reconcile once everything else has run.
 - name: Validate LLM Proxy settings
-  include_tasks: kai-llm-proxy-validate.yml
   when: kai_llm_proxy_enabled | bool
+  block:
+    - name: Check LLM Proxy settings
+      include_tasks: kai-llm-proxy-validate.yml
+  rescue:
+    - name: Record the LLM Proxy validation failure
+      set_fact:
+        kai_llm_proxy_validation_error: "{{ ansible_failed_result.msg | default('LLM Proxy settings are invalid') }}"
 
 - name: Create LLM Proxy ConfigMap
   k8s:
     state: present
     template: kai/llm-proxy-configmap.yaml.j2
-  when: kai_llm_proxy_enabled | bool
+  when: kai_llm_proxy_enabled | bool and not kai_llm_proxy_validation_error
 
 - name: Create LLM Proxy Deployment
   k8s:
     state: "{{ kai_llm_proxy_state }}"
     template: kai/llm-proxy-deployment.yaml.j2
+  when: not kai_llm_proxy_validation_error
 
 - name: Create LLM Proxy Service
   k8s:
     state: "{{ kai_llm_proxy_state }}"
     template: kai/llm-proxy-service.yaml.j2
+  when: not kai_llm_proxy_validation_error
+
+# The rendered config can carry literal header values, so do not leave it behind
+# once the proxy is switched off.
+- name: Remove LLM Proxy ConfigMap
+  k8s:
+    state: absent
+    api_version: v1
+    kind: ConfigMap
+    name: llm-proxy
+    namespace: "{{ app_namespace }}"
+  when: not kai_llm_proxy_enabled | bool
 
 - name: Check if LLM Proxy Client ConfigMap exists
   k8s_info:
@@ -96,7 +119,9 @@
   k8s:
     state: present
     template: kai/llm-proxy-client-configmap.yaml.j2
-  when: kai_llm_proxy_enabled | bool or (llm_proxy_client_configmap_status.resources | length) > 0
+  when: >-
+    not kai_llm_proxy_validation_error and
+    (kai_llm_proxy_enabled | bool or (llm_proxy_client_configmap_status.resources | length) > 0)
 
 - name: Create Kai API deployment
   k8s:
