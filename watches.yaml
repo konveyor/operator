@@ -11,4 +11,11 @@
   # interpolated into nearly every template -- achieves arbitrary code execution
   # inside the operator pod with a value such as "{{ lookup('pipe', '...') }}".
   markUnsafe: true
+
+  # vars are merged in after the spec, so a CR can't override them.
+  # app_namespace decides where the role writes. Under MultiNamespace,
+  # WATCH_NAMESPACE is a comma-separated list, so take it from the reconciled
+  # CR instead; for OwnNamespace and SingleNamespace this is the same value.
+  vars:
+    app_namespace: "{{ ansible_operator_meta.namespace }}"
 #+kubebuilder:scaffold:watch
