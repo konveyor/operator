@@ -1,0 +1,4 @@
+# Agentic operand templates and curated defaults, synced from
+# konveyor/agentic-controller. Owners review the sync PR; the content itself is
+# reviewed upstream. See roles/tackle/templates/agentic/defaults/GOVERNANCE.md.
+/roles/tackle/templates/agentic/    @djzager @fabianvf @ibolton336
