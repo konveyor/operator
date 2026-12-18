@@ -284,6 +284,219 @@ Installing the latest version is almost identical to installing released version
 
 If operator defaults need to be altered, the Tackle CR spec can be customized to meet desired needs, see the table below for some of the most significant settings:
 
+> **Settings reserved to the operator.** Four settings are fixed by the
+> operator and ignored if a Tackle CR sets them. Nothing rejects them, so a CR
+> that carries one is still accepted; the value simply has no effect.
+>
+> | Setting | Why it is reserved |
+> | --- | --- |
+> | `app_name` | Supplied through the operator Deployment's `APP_NAME`. Names what the operator deploys, using the operator's own credentials. |
+> | `app_namespace` | Always the namespace of the CR being reconciled, so what a Tackle CR produces lands in that CR's own namespace and cannot be redirected to another one. This is not a restriction to the operator's own namespace: under a multi-namespace install the operator reconciles CRs elsewhere, and each is confined to its own namespace. |
+> | `kai_llm_params` | Built from the individual `kai_llm_*` settings. It carries `base_url`, so replacing the whole dict would go round the validation on `kai_llm_baseurl` and send the provider API key to an arbitrary host. |
+> | `kai_llm_params_proxy` | The same, for the LLM proxy. |
+>
+> Everything the individual settings reach is still settable: use
+> `kai_llm_baseurl`, `kai_llm_model`, `kai_llm_provider`,
+> `kai_llm_temperature`, `kai_llm_max_tokens` and `kai_llm_max_retries`, and
+> `kai_llm_model_specific_kwargs` for anything provider-specific. A kwarg that
+> names an endpoint is rejected, for the reason in the table.
+>
+> Nothing else is reserved. In particular object names, volume claim names,
+> in-cluster URLs and ports stay settable: the role creates namespaced objects
+> only, all of them in the CR's own namespace, so the worst a bad value does
+> is misconfigure a Tackle in a namespace its author already administers.
+>
+> **Container images** are *not* reserved. Each of these defaults to the
+> `RELATED_IMAGE_*` shown and a Tackle CR that sets the field overrides it,
+> which is how CI pipelines test a pull request's image:
+>
+> | CR field | Environment |
+> | --- | --- |
+> | `hub_image_fqin` | `RELATED_IMAGE_TACKLE_HUB` |
+> | `ui_image_fqin` | `RELATED_IMAGE_TACKLE_UI` |
+> | `analyzer_fqin` | `RELATED_IMAGE_ADDON_ANALYZER` |
+> | `language_discovery_fqin` | `RELATED_IMAGE_ADDON_DISCOVERY` |
+> | `platform_fqin` | `RELATED_IMAGE_ADDON_PLATFORM` |
+> | `provider_java_image_fqin` | `RELATED_IMAGE_PROVIDER_JAVA` |
+> | `provider_c_sharp_image_fqin` | `RELATED_IMAGE_PROVIDER_C_SHARP` |
+> | `provider_go_image_fqin` | `RELATED_IMAGE_PROVIDER_GO` |
+> | `provider_python_image_fqin` | `RELATED_IMAGE_PROVIDER_PYTHON` |
+> | `provider_nodejs_image_fqin` | `RELATED_IMAGE_PROVIDER_NODEJS` |
+> | `kai_fqin` | `RELATED_IMAGE_KAI` |
+> | `kai_database_image_fqin` | `RELATED_IMAGE_TACKLE_POSTGRES` |
+> | `kai_llm_proxy_image_fqin` | `RELATED_IMAGE_LIGHTSPEED_STACK` |
+> | `agentic_fqin` | `RELATED_IMAGE_AGENTIC_CONTROLLER` |
+>
+> Because this lets a CR author choose an image the operator runs with its own
+> credentials, install the operator into a namespace no untrusted user holds
+> `edit` or `admin` in, as below.
+>
+> The remaining `*_fqin` variables — `kantra_fqin`, `agentic_skills_fqin` and
+> the five `agentic_agent_*_fqin` — are **not** read by the role, so setting
+> them on a CR does nothing. The curated agentic content images are selected
+> by the `konveyor.io/related-image` annotation on each default object, which
+> names the `RELATED_IMAGE_*` variable to read, so they can only be changed
+> through the operator's environment.
+>
+> **Upgrading an existing install.** Image overrides on a CR are unaffected,
+> no write to a CR is refused, and every setting but the four above keeps
+> working. An `app_namespace` already on a CR simply stops taking effect; it
+> was only ever valid as the CR's own namespace. A CR that set `kai_llm_params`
+> or `kai_llm_params_proxy` wholesale needs its values moved to the individual
+> `kai_llm_*` settings and `kai_llm_model_specific_kwargs`.
+>
+> Reconciliation now fails, with a message naming the setting, where it used to
+> carry on with a silently wrong value: a `kai_llm_baseurl` that is not an
+> `http(s)` URL, an endpoint smuggled into `kai_llm_model_specific_kwargs`, and
+> a replica count, UID or port that is not a whole number (which previously
+> rendered as `0`).
+>
+> **If a CR sets `app_name`, plan this before you upgrade.** Object names are
+> derived from `app_name`, so once `app_name` comes from `APP_NAME` instead of
+> the CR, different names are derived. Two kinds of object hold state and are
+> *not* recreated from what is already there:
+>
+> * **The five volume claims** — `<app_name>-hub-database-volume-claim`,
+>   `<app_name>-hub-bucket-volume-claim`, `<app_name>-cache-volume-claim`,
+>   `<app_name>-hub-kai-database-volume-claim` and
+>   `<app_name>-pathfinder-postgresql-volume-claim`. Under a new name the
+>   operator creates a fresh PersistentVolumeClaim and the workload starts
+>   against empty storage. The old claims are left intact, but nothing mounts
+>   them.
+> * **The Hub Secret**, `<app_name>-hub`. It holds `passphrase` and
+>   `addon_token`, and the role creates it only when a Secret of that name is
+>   absent — so under a new name it mints new values rather than reusing the
+>   old ones. `passphrase` is the AES key the Hub reads as
+>   `ENCRYPTION_PASSPHRASE`, so losing it leaves the credentials stored in the
+>   retained Hub database undecryptable. Keeping the database without keeping
+>   this Secret is worse than not keeping either.
+>
+> (`kai-db-secret` and `kai-api-keys` are fixed names and are unaffected, as
+> are the TLS serving certificates, which are reissued.)
+>
+> What matters is each CR's *effective* `app_name`: its own `app_name`, or a
+> legacy camelCase `appName` (which the current operator still folds into
+> `app_name`, and this one does not — see below), or the operator's current
+> `APP_NAME` where the CR sets neither. A CR that is silent today is still
+> pinned to a name, so leave it out of the comparison and you will change it.
+> Read the operator's current value, then list every CR against it:
+>
+> ```sh
+> # by name, not by label: the Deployment carries no labels of its own, so a
+> # label selector silently matches nothing and the check below would then
+> # compare every CR against the wrong name. Stop here if this command fails.
+> APP_NAME=$(kubectl get deploy tackle-operator -n <operator-namespace> \
+>   -o jsonpath='{.spec.template.spec.containers[*].env[?(@.name=="APP_NAME")].value}') &&
+> echo "operator APP_NAME: ${APP_NAME:-<unset, so tackle>}" &&
+> kubectl get tackle -A -o json | jq -r --arg current "${APP_NAME:-tackle}" '
+>   .items[]
+>   | (.spec.app_name // .spec.appName // $current) as $effective
+>   | [.spec | to_entries[]
+>      | select(.key | test("_name$") and (. != "app_name")) | .key] as $set
+>   | "\(.metadata.namespace)/\(.metadata.name)\t\($effective)\t\(if ($set|length) == 0 then "-" else ($set|join(",")) end)"'
+> ```
+>
+> The second column is the effective name. The third lists every object name
+> the CR already sets for itself — a claim, a Secret, or a root such as
+> `hub_service_name` that others derive from. Those stay settable and keep
+> their current values, so leave them alone; it is only the names the CR does
+> *not* set that follow `app_name`.
+>
+> If every effective name is the same, set `APP_NAME` to it on the operator
+> Deployment or Subscription before upgrading and every derived name stays as
+> it is:
+>
+> ```sh
+> kubectl patch subscription <subscription> -n <namespace> --type merge \
+>   -p '{"spec":{"config":{"env":[{"name":"APP_NAME","value":"<the effective app_name>"}]}}}'
+> ```
+>
+> A merge patch replaces `spec.config.env` whole, so include any entries
+> already there.
+>
+> If the effective names differ — possible under `MultiNamespace`, where one
+> operator reconciles CRs in several namespaces while `APP_NAME` is a single
+> operator-wide setting — then no one `APP_NAME` preserves them all, and
+> setting it to one of them renames everything in every other installation.
+>
+> There is no per-CR way out of this. Naming the objects on the CR gets the
+> volume claims and the Hub Secret back, but `app_name` itself is reserved and
+> several things are built from it directly, with no setting in between:
+>
+> * The six `<app_name>-*` NetworkPolicies. Old and new would both exist, and
+>   turning `feature_isolate_namespace` off later deletes only the new set.
+> * The Keycloak realm in the IdentityProvider issuer,
+>   `.../auth/realms/<app_name>`, and its `clientId`, `<app_name>-ui`. Both
+>   would point at a realm that does not exist, so logins fail.
+> * `app.kubernetes.io/part-of`, which is in the Hub, UI and agentic
+>   Deployment `spec.selector.matchLabels`. A selector is immutable, so those
+>   updates are refused with `field is immutable` until each Deployment is
+>   deleted and recreated.
+>
+> Split them into separate operator installations instead — one per namespace,
+> in `OwnNamespace` or `SingleNamespace` mode, each with its own `APP_NAME` set
+> to that installation's effective name. Every name is then preserved and
+> nothing above applies.
+>
+> Either way, check the names against what is really in the namespace rather
+> than deriving them, and confirm afterwards that the Hub pod mounts the claims
+> you expect and that the Hub Secret still carries its original `passphrase`.
+>
+> **Convert any camelCase setting to snake_case before upgrading.** The
+> current operator folds a camelCase spec key into the snake_case variable of
+> the same name, so `appName` has been working as `app_name` and
+> `kaiLlmBaseurl` as `kai_llm_baseurl`. That conversion runs *after* admission,
+> which is what lets a camelCase spelling walk past every control in the CRD
+> schema, so this release turns it off. The cost is that a camelCase key that
+> was taking effect now does nothing, silently. Find them:
+>
+> ```sh
+> kubectl get tackle -A -o json | jq -r '
+>   .items[]
+>   | [.spec | keys[] | select(test("[A-Z]"))] as $camel
+>   | select($camel | length > 0)
+>   | "\(.metadata.namespace)/\(.metadata.name): \($camel | join(" "))"'
+> ```
+>
+> Rename each key printed to its snake_case form — `appName` to `app_name`,
+> `kaiLlmBaseurl` to `kai_llm_baseurl` — and do it before upgrading, while
+> both spellings still mean the same thing. An `appName` left in place also
+> makes the effective-name check above report the wrong name.
+>
+> If a CR carries *both* spellings of one setting, delete the camelCase one
+> first and confirm the installation still looks right. The conversion makes
+> them collide on the same variable and which of the two survives is not
+> defined, so the value in use today may be either; the check above assumes
+> the snake_case one.
+>
+> Values in the CR spec are no longer evaluated as Jinja templates either, so
+> a setting containing `{{ ... }}` is now taken literally rather than rendered
+> inside the operator pod. `kai_llm_baseurl` accepts `http://` and `https://`;
+> prefer `https://` for anything outside the cluster, since the provider API
+> key is sent to that host.
+>
+> **Who may write a Tackle CR.** OLMv0 adds this CRD's rules to the
+> aggregated `edit`/`admin` ClusterRoles, so every user holding `edit` or
+> `admin` in any namespace can create a Tackle there
+> ([RHSB-2026-022](https://access.redhat.com/security/vulnerabilities/RHSB-2026-022)).
+> A RoleBinding only grants within its own namespace, and only CRs in a
+> namespace this operator watches are reconciled, so what matters is who can
+> write a CR in a *watched* namespace. Writing one means choosing a container
+> image the operator then runs with its own credentials.
+>
+> So the requirement is not just the installation namespace: **no untrusted
+> user should hold `edit` or `admin` in any namespace this operator watches.**
+> Under `OwnNamespace` that is the installation namespace alone. Under
+> `SingleNamespace` or `MultiNamespace` it is every namespace listed in the
+> OperatorGroup's `spec.targetNamespaces`, which you can check with:
+>
+> ```sh
+> kubectl get operatorgroup -n <namespace> -o jsonpath='{.items[*].spec.targetNamespaces}'
+> ```
+>
+> If a watched namespace has untrusted users in it, either drop it from
+> `targetNamespaces` or remove those grants.
+
 Name | Default | Description
 --- | --- | ---
 feature_auth_required | true | Require authentication for UI and Hub API (true) or allow unauthenticated access (false)

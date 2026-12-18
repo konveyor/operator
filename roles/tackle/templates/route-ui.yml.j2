@@ -2,19 +2,19 @@
 apiVersion: route.openshift.io/v1
 kind: Route
 metadata:
-  name: {{ ui_route_name }}
-  namespace: {{ app_namespace }}
+  name: {{ ui_route_name | string | to_json }}
+  namespace: {{ app_namespace | string | to_json }}
   annotations:
     haproxy.router.openshift.io/timeout: 300s
   labels:
-    app.kubernetes.io/name: {{ ui_service_name }}
+    app.kubernetes.io/name: {{ ui_service_name | string | to_json }}
     app.kubernetes.io/component: route
-    app.kubernetes.io/part-of: {{ app_name }}
-    app: {{ app_name }}
+    app.kubernetes.io/part-of: {{ app_name | string | to_json }}
+    app: {{ app_name | string | to_json }}
 spec:
   to:
     kind: Service
-    name: {{ ui_service_name }}
+    name: {{ ui_service_name | string | to_json }}
   tls:
-    termination: {{ ui_route_tls_termination }}
-    insecureEdgeTerminationPolicy: {{ ui_route_tls_insecure_termination_policy }}
+    termination: {{ ui_route_tls_termination | string | to_json }}
+    insecureEdgeTerminationPolicy: {{ ui_route_tls_insecure_termination_policy | string | to_json }}

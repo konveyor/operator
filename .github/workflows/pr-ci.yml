@@ -25,6 +25,9 @@ jobs:
           export PATH="$PWD/bin:$PWD/bin/linux-amd64:$PATH"
           python3 -m unittest discover -s test/rbac -v
 
+      - name: Test CR spec cannot drive operator internals
+        run: python3 -m unittest discover -s test/security -v
+
   detect-changes:
     runs-on: ubuntu-latest
     # Required permissions

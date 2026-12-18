@@ -2,16 +2,15 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ kai_llm_proxy_client_config_name }}
-  namespace: {{ app_namespace }}
+  name: {{ kai_llm_proxy_client_config_name | string | to_json }}
+  namespace: {{ app_namespace | string | to_json }}
   labels:
     app.kubernetes.io/name: llm-proxy-client
     app.kubernetes.io/component: kai
     app.kubernetes.io/part-of: tackle
     konveyor.io/configuration: llm-proxy-client
 data:
-  config.json: |
-    {
-      "model": "{{ kai_llm_proxy_provider_id }}/{{ kai_llm_proxy_model_id }}",
-      "enabled": "{{ kai_llm_proxy_enabled | default(false) | bool | lower }}"
-    }
+  config.json: {{ {
+      "model": kai_llm_proxy_provider_id ~ "/" ~ kai_llm_proxy_model_id,
+      "enabled": (kai_llm_proxy_enabled | default(false) | bool) | string | lower,
+    } | to_json | to_json }}
