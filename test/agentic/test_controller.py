@@ -49,6 +49,31 @@ class ControllerTest(AnsibleTestCase):
         )
         self.assertIn("--metrics-bind-address=0", manager["args"])
 
+    def test_hub_serviceaccount_token_is_mounted(self):
+        account = self.render("agentic/serviceaccount.yaml.j2")[0]
+        self.assertEqual(account["kind"], "ServiceAccount")
+        self.assertEqual(account["apiVersion"], "tackle.konveyor.io/v1alpha1")
+        self.assertEqual(account["metadata"]["name"], "agentic.controller")
+        self.assertEqual(
+            account["spec"],
+            {
+                "id": 100,
+                "description": "Agentic controller.",
+                "roles": ["agent"],
+                "tokenSecret": "agentic-controller-token",
+            },
+        )
+
+        manager = self.render("agentic/deployment.yaml.j2")[0]["spec"]["template"]["spec"][
+            "containers"
+        ][0]
+        token = next(e for e in manager["env"] if e["name"] == "HUB_TOKEN")
+        self.assertEqual(
+            token["valueFrom"],
+            {"secretKeyRef": {"name": account["spec"]["tokenSecret"], "key": "TOKEN"}},
+        )
+        self.assertNotIn("envFrom", manager)
+
     def test_metrics_ingress_allows_only_the_metrics_port_without_namespace_labels(self):
         policy = next(
             obj

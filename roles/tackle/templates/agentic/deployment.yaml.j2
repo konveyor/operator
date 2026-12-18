@@ -80,6 +80,14 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.namespace
+            # The hub API token of the controller hub ServiceAccount. The hub
+            # creates this Secret. It is required, so the kubelet holds the
+            # container until the hub has created it.
+            - name: HUB_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ (agentic_component_name ~ '-token') | string | to_json }}
+                  key: TOKEN
           ports:
             - containerPort: 8081
               name: health
