@@ -105,7 +105,7 @@ class ProxyConfigTest(AnsibleTestCase):
                 self.render(kai_llm_provider=name)
 
     def test_unknown_provider_names_are_rejected(self):
-        for name in ("ChatGoogleGenerativeAI", "ChatOpenAI", "remote::openai", "open ai", "openai/"):
+        for name in ("ChatGoogleGenerativeAI", "ChatOpenAI", "remote::openai", "open ai", "openai/", "openai\n"):
             with self.subTest(provider=name):
                 self.rejected("does not map to an LLM proxy provider", kai_llm_provider=name)
 

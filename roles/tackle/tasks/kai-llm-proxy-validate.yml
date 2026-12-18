@@ -5,7 +5,7 @@
 - name: Check the LLM provider name
   assert:
     that:
-      - (kai_llm_provider | default('', true) | string) == '' or (kai_llm_provider | string) is match('^[a-z0-9][a-z0-9_-]*$')
+      - (kai_llm_provider | default('', true) | string) == '' or (kai_llm_provider | string) is match('^[a-z0-9][a-z0-9_-]*\\Z')
     fail_msg: >-
       kai_llm_provider is set to '{{ kai_llm_provider }}' which does not map to an LLM proxy
       provider. Use one of {{ kai_llm_proxy_provider_type_map.keys() | sort | join(', ') }}, or the
