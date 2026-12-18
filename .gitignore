@@ -15,4 +15,7 @@ bin
 
 # other
 TODO
+
+# Python bytecode from test/
 __pycache__/
+*.pyc

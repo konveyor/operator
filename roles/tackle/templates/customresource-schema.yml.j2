@@ -3,9 +3,9 @@ kind: Schema
 apiVersion: tackle.konveyor.io/v1alpha1
 metadata:
   name: cloudfoundry-coordinates
-  namespace: {{ app_namespace }}
+  namespace: {{ app_namespace | string | to_json }}
   labels:
-    app.kubernetes.io/part-of: {{ app_name }}
+    app.kubernetes.io/part-of: {{ app_name | string | to_json }}
 spec:
   domain: platform
   variant: cloudfoundry
@@ -55,9 +55,9 @@ kind: Schema
 apiVersion: tackle.konveyor.io/v1alpha1
 metadata:
   name: cloudfoundry-filter
-  namespace: {{ app_namespace }}
+  namespace: {{ app_namespace | string | to_json }}
   labels:
-    app.kubernetes.io/part-of: {{ app_name }}
+    app.kubernetes.io/part-of: {{ app_name | string | to_json }}
 spec:
   domain: platform
   variant: cloudfoundry

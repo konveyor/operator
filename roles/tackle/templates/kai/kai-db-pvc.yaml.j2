@@ -2,11 +2,11 @@
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: "{{ kai_database_volume_claim_name }}"
-  namespace: "{{ app_namespace }}"
+  name: {{ kai_database_volume_claim_name | string | to_json }}
+  namespace: {{ app_namespace | string | to_json }}
 spec:
   accessModes:
     - ReadWriteOnce
   resources:
     requests:
-      storage: "{{ kai_database_volume_size }}"
+      storage: {{ kai_database_volume_size | string | to_json }}

@@ -148,7 +148,7 @@ metadata:
     categories: Modernization & Migration
     certified: "false"
     containerImage: quay.io/konveyor/tackle2-operator:latest
-    createdAt: "2026-11-05T20:28:01Z"
+    createdAt: "2026-12-15T00:56:10Z"
     description: Konveyor is an open-source application modernization platform that
       helps organizations safely and predictably modernize applications to Kubernetes
       at scale.
@@ -258,6 +258,11 @@ spec:
       kind: Schema
       name: schemas.tackle.konveyor.io
       version: v1alpha1
+    - description: Service Account
+      displayName: Service Account
+      kind: ServiceAccount
+      name: serviceaccounts.tackle.konveyor.io
+      version: v1alpha1
     - description: Tackle
       displayName: Tackle
       kind: Tackle
@@ -310,66 +315,6 @@ spec:
       clusterPermissions:
       - rules:
         - apiGroups:
-          - ""
-          resources:
-          - configmaps
-          verbs:
-          - create
-          - delete
-          - get
-          - list
-          - update
-          - watch
-        - apiGroups:
-          - ""
-          resources:
-          - events
-          verbs:
-          - create
-          - patch
-        - apiGroups:
-          - ""
-          resources:
-          - pods
-          verbs:
-          - delete
-          - get
-          - list
-          - watch
-        - apiGroups:
-          - ""
-          resources:
-          - secrets
-          verbs:
-          - create
-          - delete
-          - get
-          - list
-          - watch
-        - apiGroups:
-          - ""
-          resources:
-          - serviceaccounts
-          verbs:
-          - create
-          - get
-          - list
-          - patch
-          - update
-          - watch
-        - apiGroups:
-          - agents.x-k8s.io
-          resources:
-          - sandboxes
-          verbs:
-          - create
-          - delete
-          - get
-          - list
-          - patch
-          - update
-          - watch
-        - apiGroups:
           - authentication.k8s.io
           resources:
           - tokenreviews
@@ -381,72 +326,6 @@ spec:
           - subjectaccessreviews
           verbs:
           - create
-        - apiGroups:
-          - batch
-          resources:
-          - jobs
-          verbs:
-          - create
-          - delete
-          - get
-          - list
-          - watch
-        - apiGroups:
-          - konveyor.io
-          resources:
-          - agentruns
-          - agents
-          - agentworkflowruns
-          - agentworkflows
-          - gateways
-          - skillcards
-          - skillcollections
-          verbs:
-          - create
-          - delete
-          - get
-          - list
-          - patch
-          - update
-          - watch
-        - apiGroups:
-          - konveyor.io
-          resources:
-          - agentruns/finalizers
-          - agents/finalizers
-          - agentworkflowruns/finalizers
-          - agentworkflows/finalizers
-          - gateways/finalizers
-          - skillcards/finalizers
-          - skillcollections/finalizers
-          verbs:
-          - update
-        - apiGroups:
-          - konveyor.io
-          resources:
-          - agentruns/status
-          - agents/status
-          - agentworkflowruns/status
-          - agentworkflows/status
-          - gateways/status
-          - skillcards/status
-          - skillcollections/status
-          verbs:
-          - get
-          - patch
-          - update
-        - apiGroups:
-          - rbac.authorization.k8s.io
-          resources:
-          - rolebindings
-          - roles
-          verbs:
-          - create
-          - get
-          - list
-          - patch
-          - update
-          - watch
         serviceAccountName: agentic-controller
       - rules:
         - nonResourceURLs:
@@ -645,6 +524,132 @@ spec:
           verbs:
           - create
           - patch
+        - apiGroups:
+          - ""
+          resources:
+          - configmaps
+          verbs:
+          - create
+          - delete
+          - get
+          - list
+          - update
+          - watch
+        - apiGroups:
+          - ""
+          resources:
+          - events
+          verbs:
+          - create
+          - patch
+        - apiGroups:
+          - ""
+          resources:
+          - pods
+          verbs:
+          - delete
+          - get
+          - list
+          - watch
+        - apiGroups:
+          - ""
+          resources:
+          - secrets
+          verbs:
+          - create
+          - delete
+          - get
+          - list
+          - watch
+        - apiGroups:
+          - ""
+          resources:
+          - serviceaccounts
+          verbs:
+          - create
+          - get
+          - list
+          - patch
+          - update
+          - watch
+        - apiGroups:
+          - agents.x-k8s.io
+          resources:
+          - sandboxes
+          verbs:
+          - create
+          - delete
+          - get
+          - list
+          - patch
+          - update
+          - watch
+        - apiGroups:
+          - batch
+          resources:
+          - jobs
+          verbs:
+          - create
+          - delete
+          - get
+          - list
+          - watch
+        - apiGroups:
+          - konveyor.io
+          resources:
+          - agentruns
+          - agents
+          - agentworkflowruns
+          - agentworkflows
+          - gateways
+          - skillcards
+          - skillcollections
+          verbs:
+          - create
+          - delete
+          - get
+          - list
+          - patch
+          - update
+          - watch
+        - apiGroups:
+          - konveyor.io
+          resources:
+          - agentruns/finalizers
+          - agents/finalizers
+          - agentworkflowruns/finalizers
+          - agentworkflows/finalizers
+          - gateways/finalizers
+          - skillcards/finalizers
+          - skillcollections/finalizers
+          verbs:
+          - update
+        - apiGroups:
+          - konveyor.io
+          resources:
+          - agentruns/status
+          - agents/status
+          - agentworkflowruns/status
+          - agentworkflows/status
+          - gateways/status
+          - skillcards/status
+          - skillcollections/status
+          verbs:
+          - get
+          - patch
+          - update
+        - apiGroups:
+          - rbac.authorization.k8s.io
+          resources:
+          - rolebindings
+          - roles
+          verbs:
+          - create
+          - get
+          - list
+          - patch
+          - update
+          - watch
         serviceAccountName: agentic-controller
       - rules:
         - apiGroups:
@@ -770,6 +775,7 @@ spec:
           - idpclients
           - identityproviders
           - ldapproviders
+          - serviceaccounts
           verbs:
           - create
           - delete

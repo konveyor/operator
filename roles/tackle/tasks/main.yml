@@ -1,4 +1,117 @@
 ---
+# SECURITY: last line of defence for the namespace-retargeting path. Every k8s
+# task in this role -- including the state: absent deletions in the Pathfinder
+# and Kai cleanup blocks -- targets namespace: {{ app_namespace }}. The CRD
+# schema and watches.yaml vars: should both have prevented a CR from setting it,
+# so reaching this assert means one of those controls is missing or stale.
+# ansible_operator_meta is written by ansible-operator *after* the CR spec is
+# merged into the parameter set, so unlike app_namespace it cannot be spoofed
+# from the CR. Skipped when running the role outside the operator (molecule,
+# test/agentic), where ansible_operator_meta is not defined.
+- name: "Assert the role is confined to the namespace of the reconciled CR"
+  ansible.builtin.assert:
+    that:
+      - app_namespace == ansible_operator_meta.namespace
+    fail_msg: >-
+      Refusing to reconcile: app_namespace ({{ app_namespace }}) does not match
+      the namespace of the Tackle CR ({{ ansible_operator_meta.namespace }}).
+      app_namespace is operator configuration and must not be set on the CR.
+    quiet: true
+  when: ansible_operator_meta is defined
+
+# The configured provider API key is sent to whatever host ends up as the LLM
+# base URL, so the URL is checked here rather than only in the CRD. The schema
+# can only constrain kai_llm_baseurl itself; kai_llm_model_specific_kwargs is
+# a documented pass-through whose contents go to the model unexamined, and a
+# base_url in there would reach the model init without ever touching the
+# validated field. This runs whatever route the value arrived by.
+- name: "Assert the LLM base URL is a plain http(s) URL"
+  ansible.builtin.assert:
+    that:
+      - kai_llm_baseurl is match(llm_baseurl_pattern)
+      # The CRD applies the same pattern through RE2, where $ matches only at
+      # the end of the text. Python's $ also matches just before a trailing
+      # newline, so without this the role would accept a value the API server
+      # rejects.
+      - "'\n' not in (kai_llm_baseurl | string)"
+    # The value is deliberately not echoed: a URL can carry credentials in its
+    # userinfo (https://user:secret@host), and a failed assert prints fail_msg
+    # even with quiet: true.
+    fail_msg: >-
+      kai_llm_baseurl must be an http:// or https:// URL containing no
+      characters that could terminate the YAML scalar it is rendered into.
+    quiet: true
+  vars:
+    llm_baseurl_pattern: '^$|^https?://[-A-Za-z0-9._~:/?#\[\]@!$&()*+,;=%]+$'
+  when: (kai_llm_baseurl | default('', true) | string | length) > 0
+
+# base_url is not the only spelling that reaches the provider. init_chat_model
+# hands these kwargs to the provider's chat model as they are, so Azure takes
+# the endpoint as azure_endpoint, Bedrock as endpoint_url, and the OpenAI
+# classes also accept the openai_api_base alias -- each of which would send the
+# configured API key to a host of the CR author's choosing without ever
+# touching kai_llm_baseurl. Rather than track that list, reject any key that
+# names a host at all: separators are dropped first so baseUrl and BASE_URI
+# are caught alongside base_url, and bare 'uri' is not matched on its own
+# because it is a substring of ordinary words such as 'security'.
+- name: "Assert no endpoint is smuggled through the model kwargs"
+  ansible.builtin.assert:
+    that:
+      # dict2items raises on a non-mapping, so the type is checked first and
+      # the two conditions are kept in this order: assert evaluates them in
+      # sequence and stops at the first failure.
+      - kai_llm_model_specific_kwargs is mapping
+      - kai_llm_model_specific_kwargs | dict2items | map(attribute='key')
+        | map('lower') | map('regex_replace', '[^a-z]', '')
+        | select('search', '(url|baseuri|endpoint|apibase)')
+        | list | length == 0
+    # Only the key names are reported, never the mapping: a rejected endpoint
+    # often sits next to an api_key, and a failed assert prints fail_msg even
+    # with quiet: true.
+    fail_msg: >-
+      kai_llm_model_specific_kwargs must be a mapping and must not name an
+      endpoint; set kai_llm_baseurl instead, which is validated and is
+      translated to the key the configured provider expects.
+      {% if kai_llm_model_specific_kwargs is mapping %}Keys present:
+      {{ kai_llm_model_specific_kwargs.keys() | list | join(', ') }}.{% endif %}
+    quiet: true
+  when: kai_llm_model_specific_kwargs is defined
+
+# These reach the templates through an | int filter, which is what keeps a
+# replica count or a port an integer in the rendered manifest. Jinja's int
+# filter returns 0 for anything it cannot parse, so without this check a
+# setting of "oops" would not fail -- it would render replicas: 0 and scale
+# the Deployment down, which the API server accepts because it is a perfectly
+# valid manifest. The CRD cannot catch it: these are not declared, and
+# declaring them as integers would reject the string forms the role's own
+# defaults use ("1", "2112"). Ports out of range and the like are left to the
+# API server, which rejects them loudly; this is only about the values that
+# would otherwise be silently read as zero.
+- name: "Assert numeric settings are whole numbers"
+  ansible.builtin.assert:
+    that:
+      - lookup('vars', item, default='0') | string is match('^[0-9]+$')
+      # A run of digits long enough to pass the pattern can still exceed
+      # CPython's integer-string conversion limit, at which point | int gives
+      # its default rather than raising -- so a 4301-nine value would render
+      # as 0 just like "oops" does. int(-1) makes that failure a sentinel
+      # (-1) the pattern can never produce, and the check rejects it.
+      - (lookup('vars', item, default='0') | int(-1)) >= 0
+    fail_msg: >-
+      {{ item }} ({{ lookup('vars', item, default='') }}) must be a
+      non-negative whole number the operator can render as an integer.
+    quiet: true
+  loop:
+    - hub_deployment_replicas
+    - ui_deployment_replicas
+    - hub_port
+    - ui_port
+    - hub_metrics_port
+    - hub_uid
+    - keycloak_service_port
+  loop_control:
+    label: "{{ item }}"
+
 - name: Gather available apis
   kubernetes.core.k8s_cluster_info:
   register: cluster_info
