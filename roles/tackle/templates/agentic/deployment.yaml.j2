@@ -66,10 +66,10 @@ spec:
             # equal to the image above (kustomize kept them in sync upstream).
             - name: SKILL_LOADER_IMAGE
               value: {{ agentic_fqin | string | to_json }}
-            # The Gateway verification Job runs the agent image, which is not
-            # the manager's own, so it cannot track the image above. Empty
-            # keeps the controller's built-in default; set the variable to
-            # reach a mirror or a private registry.
+            # The Gateway verification Job. Empty runs SKILL_LOADER_IMAGE, the
+            # manager's own image, so the Job needs no related image of its
+            # own and follows the bundle digest and any mirror. Set the
+            # variable only to run the probe from a different image.
             - name: VERIFICATION_IMAGE
               value: {{ agentic_verification_image | default('', true) | string | to_json }}
             # The one namespace the controller serves, matching the namespaced

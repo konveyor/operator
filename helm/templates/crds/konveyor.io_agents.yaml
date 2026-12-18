@@ -204,6 +204,17 @@ spec:
                       description: Ref is the name of a SkillCard CR in the same namespace.
                       minLength: 1
                       type: string
+                    tiers:
+                      description: |-
+                        Tiers limits this card to runs whose Gateway declares one of these
+                        model tiers in spec.model.tier, for example ["efficient"] for guidance
+                        only small models need. Empty means every run. A run whose Gateway
+                        declares no tier gets only the cards with no tiers.
+                      items:
+                        minLength: 1
+                        type: string
+                      type: array
+                      x-kubernetes-list-type: set
                   required:
                   - ref
                   type: object
