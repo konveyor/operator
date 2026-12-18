@@ -4,26 +4,26 @@ kind: Service
 metadata:
 {% if hub_tls_enabled|bool and openshift_cluster|bool %}
   annotations:
-    service.beta.openshift.io/serving-cert-secret-name: {{ hub_tls_secret_name }}
+    service.beta.openshift.io/serving-cert-secret-name: {{ hub_tls_secret_name | string | to_json }}
 {% endif %}
   labels:
-    app.kubernetes.io/name: {{ hub_service_name }}
-    app.kubernetes.io/component: {{ hub_component_name }}
-    app.kubernetes.io/part-of: {{ app_name }}
-  name: {{ hub_service_name }}
-  namespace: {{ app_namespace }}
+    app.kubernetes.io/name: {{ hub_service_name | string | to_json }}
+    app.kubernetes.io/component: {{ hub_component_name | string | to_json }}
+    app.kubernetes.io/part-of: {{ app_name | string | to_json }}
+  name: {{ hub_service_name | string | to_json }}
+  namespace: {{ app_namespace | string | to_json }}
 spec:
   ports:
     - name: api
-      port: {{ hub_port }}
-      targetPort: {{ hub_port }}
+      port: {{ hub_port | int | to_json }}
+      targetPort: {{ hub_port | int | to_json }}
       protocol: TCP
     - name: metrics
-      port: {{ hub_metrics_port }}
-      targetPort: {{ hub_metrics_port }}
+      port: {{ hub_metrics_port | int | to_json }}
+      targetPort: {{ hub_metrics_port | int | to_json }}
       protocol: TCP
   selector:
-    app.kubernetes.io/name: {{ hub_service_name }}
-    app.kubernetes.io/component: {{ hub_component_name }}
-    app.kubernetes.io/part-of: {{ app_name }}
+    app.kubernetes.io/name: {{ hub_service_name | string | to_json }}
+    app.kubernetes.io/component: {{ hub_component_name | string | to_json }}
+    app.kubernetes.io/part-of: {{ app_name | string | to_json }}
   type: ClusterIP
