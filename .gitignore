@@ -15,3 +15,4 @@ bin
 
 # other
 TODO
+__pycache__/
