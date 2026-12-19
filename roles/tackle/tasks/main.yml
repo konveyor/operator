@@ -630,3 +630,8 @@
 
 - name: Run agentic controller tasks
   import_tasks: agentic.yml
+
+- name: Fail on rejected LLM Proxy settings
+  fail:
+    msg: "{{ kai_llm_proxy_validation_error }}"
+  when: kai_llm_proxy_validation_error | default('') | length > 0
