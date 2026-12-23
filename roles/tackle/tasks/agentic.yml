@@ -30,7 +30,7 @@
 - name: Create agentic controller Deployment
   k8s:
     state: "{{ agentic_state }}"
-    template: agentic/deployment.yaml.j2
+    definition: "{{ lookup('template', 'agentic/deployment.yaml.j2') }}"
     merge_type: merge
 
 - name: Install (or remove) agentic controller default content

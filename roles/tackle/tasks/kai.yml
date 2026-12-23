@@ -52,33 +52,33 @@
     - name: Create KAI DB PersistentVolumeClaim
       k8s:
         state: present
-        template: kai/kai-db-pvc.yaml.j2
+        definition: "{{ lookup('template', 'kai/kai-db-pvc.yaml.j2') }}"
 
 - name: Deploy KAI DB
   k8s:
     state: "{{ kai_common_state }}"
-    template: kai/kai-db-deployment.yaml.j2
+    definition: "{{ lookup('template', 'kai/kai-db-deployment.yaml.j2') }}"
 
 - name: Create KAI DB Service
   k8s:
     state: "{{ kai_common_state }}"
-    template: kai/kai-db-service.yaml.j2
+    definition: "{{ lookup('template', 'kai/kai-db-service.yaml.j2') }}"
 
 - name: Create LLM Proxy ConfigMap
   k8s:
     state: present
-    template: kai/llm-proxy-configmap.yaml.j2
+    definition: "{{ lookup('template', 'kai/llm-proxy-configmap.yaml.j2') }}"
   when: kai_llm_proxy_enabled | bool
 
 - name: Create LLM Proxy Deployment
   k8s:
     state: "{{ kai_llm_proxy_state }}"
-    template: kai/llm-proxy-deployment.yaml.j2
+    definition: "{{ lookup('template', 'kai/llm-proxy-deployment.yaml.j2') }}"
 
 - name: Create LLM Proxy Service
   k8s:
     state: "{{ kai_llm_proxy_state }}"
-    template: kai/llm-proxy-service.yaml.j2
+    definition: "{{ lookup('template', 'kai/llm-proxy-service.yaml.j2') }}"
 
 - name: Check if LLM Proxy Client ConfigMap exists
   k8s_info:
@@ -91,19 +91,19 @@
 - name: Create LLM Proxy Client Configuration
   k8s:
     state: present
-    template: kai/llm-proxy-client-configmap.yaml.j2
+    definition: "{{ lookup('template', 'kai/llm-proxy-client-configmap.yaml.j2') }}"
   when: kai_llm_proxy_enabled | bool or (llm_proxy_client_configmap_status.resources | length) > 0
 
 - name: Create Kai API deployment
   k8s:
     state: "{{ kai_solution_server_state }}"
-    template: kai/kai-api-deployment.yaml.j2
+    definition: "{{ lookup('template', 'kai/kai-api-deployment.yaml.j2') }}"
     merge_type: merge
 
 - name: Create KAI API Service
   k8s:
     state: "{{ kai_solution_server_state }}"
-    template: kai/kai-api-service.yaml.j2
+    definition: "{{ lookup('template', 'kai/kai-api-service.yaml.j2') }}"
 
 - name: Update Kai component status conditions
   when: ansible_operator_meta is defined
