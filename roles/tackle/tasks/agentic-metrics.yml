@@ -6,7 +6,7 @@
 - name: Configure agentic metrics Service and credentials
   k8s:
     state: "{{ tackle_agentic_metrics_state }}"
-    template: "agentic/{{ item }}.yaml.j2"
+    definition: "{{ lookup('template', 'agentic/' ~ item ~ '.yaml.j2') }}"
     merge_type: merge
   loop:
     - service-metrics
@@ -42,6 +42,6 @@
     state: >-
       {{ 'present' if tackle_agentic_metrics_state == 'present' and
          (tackle_agentic_metrics_ca_data.get('service-ca.crt', '') | trim | length) > 0 else 'absent' }}
-    template: agentic/servicemonitor-metrics.yaml.j2
+    definition: "{{ lookup('template', 'agentic/servicemonitor-metrics.yaml.j2') }}"
     merge_type: merge
   when: (tackle_agentic_servicemonitor_crd.resources | default([]) | length) > 0
