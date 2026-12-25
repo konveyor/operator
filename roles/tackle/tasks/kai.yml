@@ -86,9 +86,20 @@
 
 - name: Create LLM Proxy Deployment
   k8s:
-    state: "{{ kai_llm_proxy_state }}"
+    state: present
     definition: "{{ lookup('template', 'kai/llm-proxy-deployment.yaml.j2') }}"
-  when: not kai_llm_proxy_validation_error
+  when: kai_llm_proxy_enabled | bool and not kai_llm_proxy_validation_error
+
+# The Deployment template renders the proxy ConfigMap for its checksum, so
+# removal goes by name and never depends on the header settings being valid.
+- name: Remove LLM Proxy Deployment
+  k8s:
+    state: absent
+    api_version: apps/v1
+    kind: Deployment
+    name: llm-proxy
+    namespace: "{{ app_namespace }}"
+  when: not kai_llm_proxy_enabled | bool
 
 - name: Create LLM Proxy Service
   k8s:

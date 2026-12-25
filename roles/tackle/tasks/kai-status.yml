@@ -46,10 +46,13 @@
     namespace: "{{ ansible_operator_meta.namespace }}"
     conditions:
       - type: LLMProxyReady
-        status: "{{ 'True' if kai_llm_proxy_ready else 'False' }}"
-        reason: "{{ 'DeploymentReady' if kai_llm_proxy_ready else 'DeploymentNotReady' }}"
-        message: "{{ 'LLM Proxy is running and ready' if kai_llm_proxy_ready
-                     else 'LLM Proxy deployment is not ready. Check pod logs for details.' }}"
+        status: "{{ 'True' if kai_llm_proxy_ready and not kai_llm_proxy_validation_error | default('') else 'False' }}"
+        reason: "{{ 'SettingsRejected' if kai_llm_proxy_validation_error | default('')
+                    else ('DeploymentReady' if kai_llm_proxy_ready else 'DeploymentNotReady') }}"
+        message: "{{ 'LLM Proxy settings were rejected. Check the operator logs for details.'
+                     if kai_llm_proxy_validation_error | default('')
+                     else ('LLM Proxy is running and ready' if kai_llm_proxy_ready
+                           else 'LLM Proxy deployment is not ready. Check pod logs for details.') }}"
         lastTransitionTime: "{{ now(fmt='%Y-%m-%dT%H:%M:%SZ') }}"
 
 - name: Update Kai Solution Server condition

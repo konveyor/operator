@@ -229,6 +229,35 @@ class ReconcileOrderTest(AnsibleTestCase):
         self.assertNotIn("ConfigMap/llm-proxy", state["objects"])
         self.assertNotIn("Deployment/llm-proxy", state["objects"])
 
+    def test_disabling_the_proxy_ignores_unusable_header_values(self):
+        for bad in (["x-a: b"], None, "x-a: b", {}):
+            with self.subTest(headers=bad):
+                self.variables["kai_llm_proxy_enabled"] = True
+                self.variables["kai_llm_proxy_headers"] = HEADERS
+                self.reconcile(success=True)
+                self.variables["kai_llm_proxy_enabled"] = False
+                self.variables["kai_llm_proxy_headers"] = bad
+                state = self.reconcile(success=True)
+                self.assertNotIn("ConfigMap/llm-proxy", state["objects"])
+                self.assertNotIn("Deployment/llm-proxy", state["objects"])
+
+    def proxy_condition(self, state):
+        return [c for c in state["conditions"] if c["type"] == "LLMProxyReady"][-1]
+
+    def test_rejected_settings_are_reported_on_the_condition(self):
+        self.variables["kai_llm_proxy_headers"] = HEADERS
+        self.reconcile(success=True)
+        self.assertEqual(self.proxy_condition(json.loads(self.state_file.read_text()))["reason"], "DeploymentReady")
+        self.variables["kai_llm_proxy_headers"] = self.BAD
+        state = self.reconcile(success=False)
+        # The earlier Deployment is kept, so it still reports ready, but the settings are not applied.
+        self.assertIn("Deployment/llm-proxy", state["objects"])
+        condition = self.proxy_condition(state)
+        self.assertEqual(condition["status"], "False")
+        self.assertEqual(condition["reason"], "SettingsRejected")
+        self.assertNotIn("Bearer", condition["message"])
+        self.assertNotIn("nope", condition["message"])
+
 
 if __name__ == "__main__":
     unittest.main()
