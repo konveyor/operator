@@ -15,6 +15,7 @@ ACTION = """
 import json
 import os
 from pathlib import Path
+import yaml
 from ansible.plugins.action import ActionBase
 
 class ActionModule(ActionBase):
@@ -37,6 +38,10 @@ class ActionModule(ActionBase):
             state["snapshots"].append(dict(state["objects"]))
         else:
             obj = args.get("definition")
+            rendered = isinstance(obj, str)
+            if rendered:
+                # definition: "{{ lookup('template', ...) }}" arrives as YAML text
+                obj = yaml.safe_load(obj)
             if "template" in args:
                 template = str(Path(task_vars["role_path"]) / "templates" / args["template"])
                 expression = "{{ lookup('template', " + repr(template) + ") | from_yaml }}"
@@ -55,7 +60,7 @@ class ActionModule(ActionBase):
             else:
                 if name == os.environ.get("AGENTIC_TEST_FAIL_NAME"):
                     return {"failed": True, "msg": "simulated Kubernetes API failure"}
-                if "definition" in args:
+                if "definition" in args and not rendered:
                     assert args["server_side_apply"] == {"field_manager": "agentic-controller-defaults", "force_conflicts": True}
                 state["objects"].setdefault(key, {}).update(obj)
         path.write_text(json.dumps(state))
